@@ -17,11 +17,15 @@ import { makeMusic, silentWave } from '../../tests/fixtures';
 let temporary: string;
 let library: Library;
 let warnings: string[];
+let metadataFile: string;
 beforeEach(async () => {
   temporary = await mkdtemp(join(tmpdir(), 'cadence-unit-'));
   warnings = [];
-  library = new Library(join(temporary, 'library'), (warning) =>
-    warnings.push(warning),
+  metadataFile = join(temporary, 'track-metadata.json');
+  library = new Library(
+    join(temporary, 'library'),
+    (warning) => warnings.push(warning),
+    metadataFile,
   );
   await library.initialize();
 });
@@ -30,6 +34,68 @@ afterEach(async () => {
 });
 
 describe('local library', () => {
+  it('persists edited titles and artists across scans and reloads without changing audio or IDs', async () => {
+    await makeMusic(library.root);
+    await library.scan();
+    const original = library.tracks[0]!;
+    const audio = await readFile(
+      join(library.musicDirectory, original.relativePath),
+    );
+    await library.updateTrackDetails(original.id, {
+      title: '  Renamed song  ',
+      artist: '  First Artist, Second Artist  ',
+    });
+    const reloaded = new Library(
+      library.root,
+      (message) => warnings.push(message),
+      metadataFile,
+    );
+    await reloaded.scan();
+    expect(
+      reloaded.tracks.find((track) => track.id === original.id),
+    ).toMatchObject({
+      ...original,
+      title: 'Renamed song',
+      artist: 'First Artist, Second Artist',
+    });
+    expect(
+      await readFile(join(library.musicDirectory, original.relativePath)),
+    ).toEqual(audio);
+    expect((await readdir(library.musicDirectory)).sort()).toEqual([
+      'Alpha.wav',
+      'Bravo.wav',
+      'Charlie.wav',
+    ]);
+    await reloaded.updateTrackDetails(original.id, {
+      title: 'Renamed song',
+      artist: '',
+    });
+    await reloaded.scan();
+    expect(
+      reloaded.tracks.find((track) => track.id === original.id)?.artist,
+    ).toBe('Unknown artist');
+    await expect(
+      reloaded.updateTrackDetails('missing', { title: 'Invalid', artist: '' }),
+    ).rejects.toThrow('Song not found');
+  });
+
+  it('rejects invalid edits and failed writes without publishing unsaved titles', async () => {
+    await makeMusic(library.root);
+    await library.scan();
+    const original = library.tracks[0]!;
+    await expect(
+      library.updateTrackDetails(original.id, { title: '   ', artist: '' }),
+    ).rejects.toThrow();
+    await mkdir(metadataFile);
+    await expect(
+      library.updateTrackDetails(original.id, {
+        title: 'Unsaved',
+        artist: 'Artist',
+      }),
+    ).rejects.toThrow();
+    expect(library.tracks[0]).toEqual(original);
+  });
+
   it('creates the required structure and indexes nested music with stable portable IDs', async () => {
     await mkdir(join(library.musicDirectory, 'album'));
     await writeFile(

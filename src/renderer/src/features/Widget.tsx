@@ -1,12 +1,5 @@
 import { useState } from 'react';
-import {
-  ChevronDown,
-  ChevronUp,
-  ExternalLink,
-  GripHorizontal,
-  Search,
-  X,
-} from 'lucide-react';
+import { ChevronDown, ChevronUp, ExternalLink, Search, X } from 'lucide-react';
 import { usePlayer } from '../state';
 import {
   IconButton,
@@ -15,6 +8,7 @@ import {
   QueuePanel,
   SongArt,
 } from '../components';
+import { BrandMark, Wordmark } from '../Brand';
 
 export function Widget() {
   const { state, run } = usePlayer();
@@ -40,7 +34,8 @@ export function Widget() {
     <div className={`widget ${expanded ? 'expanded' : ''}`}>
       <div className="widget-header drag-region">
         <span className="widget-brand">
-          <GripHorizontal size={13} /> cadence
+          <BrandMark size={18} />
+          <Wordmark />
         </span>
         <div className="no-drag">
           <IconButton
@@ -82,7 +77,7 @@ export function Widget() {
       <div className="widget-song">
         <SongArt {...(current ? { track: current } : {})} />
         <div className="track-copy">
-          <strong>{current?.title ?? 'Your soundtrack awaits'}</strong>
+          <strong>{current?.title ?? 'Nothing playing'}</strong>
           <span>
             {current?.artist ?? 'Add a song to get started'}
             {state.status === 'error' ? ' · Playback error' : ''}
@@ -94,8 +89,8 @@ export function Widget() {
         className={`up-next-flash ${endingSoon ? 'flashing' : ''}`}
         aria-live="polite"
       >
-        <span>UP NEXT</span>
-        <strong>{next?.title ?? 'The queue is all yours'}</strong>
+        <span>Up next</span>
+        <strong>{next?.title ?? 'No queued songs'}</strong>
       </div>
       {expanded && (
         <>

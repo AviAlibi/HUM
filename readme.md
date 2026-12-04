@@ -1,4 +1,6 @@
-# Cadence
+# hum
+
+**Your music. Your space.**
 
 A local-first Windows music player built with Electron, React and TypeScript.
 Your music stays on your computer. No accounts, streaming service or backend
@@ -35,6 +37,7 @@ especially AAC/M4A variations.
 ## Features
 
 - Search local songs by title, artist, album or filename.
+- Edit a song's displayed title and artist using its pencil button in the list.
 - Play/pause, seek, volume and skip.
 - Persistent queue with removal, reordering and manually prioritized suggestions.
 - Create, edit and delete playlists; choose artwork and queue an entire playlist.
@@ -43,11 +46,12 @@ especially AAC/M4A variations.
 - An **Up next** flash during the last 12 seconds of playback.
 - Quick-search popup on the display containing your pointer: type, use arrow keys,
   press Enter to queue, Shift+Enter to play immediately, or Escape to dismiss.
+  Open it with the keybind, widget search icon or **Add song** in the queue.
 - Rebindable global shortcuts, system-tray controls and Stream Deck compatibility.
 - Restore the previous queue and playback position **paused** after restart.
 
 Closing the library window or hiding the widget does not stop playback.
-Use **Quit Cadence** in the sidebar or tray to exit.
+Use **Quit** in the system tray to exit.
 
 ### Default shortcuts
 
@@ -108,20 +112,66 @@ show SmartScreen warnings for unsigned builds; signing is a release concern, not
 bypassed by the app. Electron requires its first-run binary download to complete.
 
 Preferences and per-library queue snapshots live under Electron's user-data
-directory, normally `%APPDATA%\local-music-player` during development and
-`%APPDATA%\Cadence` when packaged. Startup errors display the actual location.
+directory, normally `%APPDATA%\local-music-player` in development and packaged
+builds. Startup errors display the actual location.
 `CADENCE_DATA_DIR` can override it for isolated development/testing.
 Library changes retain separate queue snapshots. Logs go to the selected library;
 bootstrap logging goes to the user-data directory before a library is available.
 
+Song title/artist edits are stored atomically under `track-metadata` in the same
+user-data directory, using the existing per-library key scheme. They survive
+rescans and restarts, are separate for each selected library, and never rename
+audio files or rewrite embedded tags. Track IDs and playlist/queue references
+stay unchanged. A blank artist displays as `Unknown artist`.
+
 See [architecture](docs/architecture.md), [playlist format](docs/playlists.md) and
 [contributing](CONTRIBUTING.md) for extension points, data contracts and workflow.
+
+### Theme and branding
+
+The warm, dark-only palette lives in
+[`theme.css`](src/renderer/src/theme.css); shared controls use those semantic
+tokens in [`styles.css`](src/renderer/src/styles.css). Per the updated brand
+direction, [`Brand.tsx`](src/renderer/src/Brand.tsx) imports the rounded bee icon
+(`bee`) from `@lucide/lab` and renders it with the existing `lucide-react`
+package for the library, widget and quick search. This intentionally replaces
+the original five-bar waveform direction. The main view uses a lighter 1.4
+stroke; small widget/search icons retain the readable 2 stroke. The wordmark
+reads `hum`, without a trailing period. The icon is decorative; existing
+accessible control names are unchanged. Native window and installer icons use SVG/PNG/ICO exports
+in [`resources`](resources). Regenerate them from the package icon and theme
+tokens with:
+
+```powershell
+npm.cmd run icons
+```
+
+Icon export uses the existing Playwright tooling and headless Microsoft Edge
+on Windows; no extra rasterizer dependency is required.
+The [Lucide license](resources/lucide-license.txt) is retained with exported
+assets and included in packaged builds.
+
+The system tray uses a dedicated transparent 32px `hum-tray.png`, generated from
+the same bee, rather than a scaled-down app-icon tile. Restart the app after
+regenerating native icons; renderer hot reload does not recreate the tray.
+
+Contrast tests cover normal text (4.5:1) and meaningful controls/focus (3:1).
+Current tracks have a play-shaped marker and accessible current-item state;
+errors have an icon as well as color. Color/opacity transitions respect reduced
+motion. Artwork is never recolored or filtered.
+
+The rebrand deliberately retains `local-music-player`, `app.localmusic.player`,
+the `cadence:` media protocol, `CADENCE_*` environment variables, `cadence.log`,
+and the existing `Cadence.exe` / `Cadence Setup <version>.exe` distribution
+paths. These are compatibility identifiers, not the displayed product name.
+No library, playlist, preference, shortcut or queue migration is needed.
 
 ## Current boundaries
 
 - Local files only; no downloading, DRM, Spotify integration or cloud sync.
 - Rescan is explicit, not a filesystem watcher. Renaming a file changes its ID and
-  requires updating playlists that reference its old relative path.
+  requires updating playlists that reference its old relative path. Editing its
+  displayed title in hum does not rename the file or change its ID.
 - Track artwork currently uses a title initial; playlist artwork supports PNG,
   JPEG and WebP.
 - Library metadata is indexed in memory and rebuilt on scan; large scans may take

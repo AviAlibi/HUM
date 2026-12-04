@@ -47,9 +47,7 @@ export function Settings() {
     <section className="settings-page">
       <div className="page-heading">
         <div>
-          <span className="eyebrow">MAKE IT YOURS</span>
           <h1>Settings</h1>
-          <p className="muted">Your music, on your terms.</p>
         </div>
       </div>
       <div className="settings-card">
@@ -57,8 +55,8 @@ export function Settings() {
           <FolderOpen size={18} /> Music directory
         </h2>
         <p className="muted">
-          Select a parent folder. Cadence creates Music, Playlists and logs
-          inside it.
+          Select a parent folder. hum creates Music, Playlists and logs inside
+          it.
         </p>
         <code className="directory-path">
           {state.settings.libraryRoot || 'No directory selected'}

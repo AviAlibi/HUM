@@ -31,12 +31,7 @@ export class Logger {
       );
     } catch (error) {
       // Logging failure must not mask the original operation's error.
-      console.error(
-        'Cannot write Cadence log:',
-        error,
-        'Original event:',
-        message,
-      );
+      console.error('Cannot write hum log:', error, 'Original event:', message);
     }
   }
 }

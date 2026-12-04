@@ -1,13 +1,14 @@
 {
   "name": "local-music-player",
-  "version": "0.1.2",
-  "description": "A local-first desktop music player with a living queue.",
+  "version": "0.2.0",
+  "description": "hum - Your music. Your space. A personal, local music player.",
   "main": "./out/main/index.js",
   "author": "AviAlibi",
   "license": "UNLICENSED",
   "private": true,
   "type": "module",
   "scripts": {
+    "icons": "node scripts/generate-icons.mjs",
     "dev": "electron-vite dev",
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && electron-vite build",
@@ -19,6 +20,7 @@
     "format:check": "prettier --check ."
   },
   "dependencies": {
+    "@lucide/lab": "^0.22.0",
     "lucide-react": "^0.468.0",
     "music-metadata": "^11.0.0",
     "react": "^19.0.0",
@@ -48,16 +50,22 @@
   },
   "build": {
     "appId": "app.localmusic.player",
-    "productName": "Cadence",
+    "productName": "hum",
+    "executableName": "Cadence",
+    "artifactName": "Cadence Setup ${version}.${ext}",
     "directories": {
       "output": "release"
     },
     "files": [
       "out/**/*",
-      "package.json"
+      "package.json",
+      "resources/hum.png",
+      "resources/hum-tray.png",
+      "resources/lucide-license.txt"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "icon": "resources/hum.ico"
     },
     "nsis": {
       "oneClick": false,
