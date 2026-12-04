@@ -74,8 +74,11 @@ Press the quick-search shortcut again while the popup is focused to hide it.
 ### Queue rules
 
 - Appending does not interrupt playback or start it automatically.
-- Manual additions go before an automatic suggestion.
-- Reroll replaces only the suggestion; it cannot overwrite a manual choice.
+- Library and playlist additions go before an automatic suggestion.
+- Quick-search additions go to the very end, after all existing queued songs
+  and suggestions. Enter or clicking a result appends; Shift+Enter still plays now.
+- Reroll replaces only the suggestion, in place; it cannot overwrite a manual
+  choice or move quick-search additions forward.
 - Explicitly moving a suggestion makes it a manual choice.
 - Clear queue removes upcoming entries, not the current song.
 - Remove current skips forward. With no remaining entries, playback stops.
