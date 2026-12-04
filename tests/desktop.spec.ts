@@ -176,6 +176,38 @@ test('local library, playback, queue, widget, quick search and paused session re
   );
 });
 
+test('widget collapse shrinks the native window as well as hiding the queue', async () => {
+  const widget = application
+    .windows()
+    .find((page) => page.url().includes('view=widget'));
+  if (!widget) throw new Error('Widget window did not open.');
+  const bounds = () =>
+    application.evaluate(({ BrowserWindow }) => {
+      const window = BrowserWindow.getAllWindows().find((win) =>
+        win.webContents.getURL().includes('view=widget'),
+      );
+      if (!window) throw new Error('Widget window did not open.');
+      return { ...window.getBounds(), resizable: window.isResizable() };
+    });
+  const collapsed = await bounds();
+  expect(collapsed.height).toBe(176);
+  for (let cycle = 0; cycle < 2; cycle++) {
+    await widget.getByRole('button', { name: 'Expand widget' }).click();
+    await expect.poll(async () => (await bounds()).height).toBe(590);
+    await widget.getByRole('button', { name: 'Collapse widget' }).click();
+    await expect(
+      widget.getByRole('region', { name: 'Playback queue' }),
+    ).toHaveCount(0);
+    await expect
+      .poll(async () => (await bounds()).height)
+      .toBe(collapsed.height);
+    await expect
+      .poll(() => widget.evaluate(() => window.innerHeight))
+      .toBe(collapsed.height);
+    await expect.poll(async () => (await bounds()).resizable).toBe(false);
+  }
+});
+
 test('creates and edits playlist JSON, copies artwork, queues its songs and deletes only the playlist', async () => {
   await selectLibrary();
   await mainWindow.getByRole('button', { name: /^Playlists/ }).click();

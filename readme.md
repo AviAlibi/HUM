@@ -39,6 +39,7 @@ especially AAC/M4A variations.
 - Persistent queue with removal, reordering and manually prioritized suggestions.
 - Create, edit and delete playlists; choose artwork and queue an entire playlist.
 - Movable, always-on-top widget with expandable queue controls.
+- Smooth native expand/collapse, respecting the system's reduced-motion setting.
 - An **Up next** flash during the last 12 seconds of playback.
 - Quick-search popup on the display containing your pointer: type, use arrow keys,
   press Enter to queue, Shift+Enter to play immediately, or Escape to dismiss.
