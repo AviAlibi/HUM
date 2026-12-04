@@ -1,0 +1,129 @@
+# Cadence
+
+A local-first Windows music player built with Electron, React and TypeScript.
+Your music stays on your computer. No accounts, streaming service or backend
+required.
+
+## Run locally
+
+Use Node.js 22.12+ (Node 24 LTS recommended) and npm.
+
+```powershell
+npm.cmd ci
+npm.cmd run dev
+```
+
+In the app, choose a **parent directory**, then import audio files or put them in
+its `Music` folder and click **Rescan**. Importing copies files; it never moves or
+overwrites the originals.
+
+```text
+Your chosen directory\
+  Music\                 Audio files; subfolders are supported
+  Playlists\             User-editable, versioned playlist JSON
+    artwork\             Copies of images selected in the app
+  logs\
+    cadence.log          Operational events and errors
+    cadence.log.1        Previous log, rotated at approximately 2 MB
+```
+
+MP3, FLAC, WAV, Ogg, Opus, M4A, AAC and WebM files are indexed. Playback depends
+on the codec/container support of the bundled Electron runtime; unsupported or
+damaged files produce a visible playback error. Test your actual collection,
+especially AAC/M4A variations.
+
+## Features
+
+- Search local songs by title, artist, album or filename.
+- Play/pause, seek, volume and skip.
+- Persistent queue with removal, reordering and manually prioritized suggestions.
+- Create, edit and delete playlists; choose artwork and queue an entire playlist.
+- Movable, always-on-top widget with expandable queue controls.
+- Smooth native expand/collapse, respecting the system's reduced-motion setting.
+- An **Up next** flash during the last 12 seconds of playback.
+- Quick-search popup on the display containing your pointer: type, use arrow keys,
+  press Enter to queue, Shift+Enter to play immediately, or Escape to dismiss.
+- Rebindable global shortcuts, system-tray controls and Stream Deck compatibility.
+- Restore the previous queue and playback position **paused** after restart.
+
+Closing the library window or hiding the widget does not stop playback.
+Use **Quit Cadence** in the sidebar or tray to exit.
+
+### Default shortcuts
+
+| Action             | Windows binding |
+| ------------------ | --------------- |
+| Play / pause       | Ctrl+Alt+Space  |
+| Skip               | Ctrl+Alt+Right  |
+| Reroll suggestion  | Ctrl+Alt+R      |
+| Show / hide widget | Ctrl+Alt+W      |
+| Quick search       | Ctrl+Alt+K      |
+
+Remove-current, remove-next and clear-queue actions are available in Settings but
+unbound by default. Click a shortcut field to record a combination, then save.
+Conflicting/unavailable bindings are reported and the previous bindings restored.
+To disable an action's shortcut, clear its field and save.
+
+For Stream Deck, create a **System > Hotkey** action using a registered binding.
+No custom plugin is needed. Exclusive-fullscreen games, anti-cheat software and
+elevated applications can interfere with shortcuts and overlays. Borderless
+windowed mode is the intended gaming setup. Quick search deliberately takes
+keyboard focus; passive widget updates do not.
+Press the quick-search shortcut again while the popup is focused to hide it.
+
+### Queue rules
+
+- Appending does not interrupt playback or start it automatically.
+- Library and playlist additions go before an automatic suggestion.
+- Quick-search additions go to the very end, after all existing queued songs
+  and suggestions. Enter or clicking a result appends; Shift+Enter still plays now.
+- Reroll replaces only the suggestion, in place; it cannot overwrite a manual
+  choice or move quick-search additions forward.
+- Explicitly moving a suggestion makes it a manual choice.
+- Clear queue removes upcoming entries, not the current song.
+- Remove current skips forward. With no remaining entries, playback stops.
+- **Removing a queue entry or playlist never deletes a music file.**
+
+Suggestions are explicit random picks from the local pool, excluding the current
+song, manually queued songs and the previous suggestion. This is not yet a
+continuous recommendation engine.
+
+## Development
+
+```powershell
+npm.cmd run typecheck
+npm.cmd test
+npm.cmd run test:desktop
+npm.cmd run format:check
+npm.cmd run package
+```
+
+`test:desktop` builds and launches real Electron windows using isolated temporary
+libraries and silent WAV fixtures. It does not use or change your music library.
+Run it on an interactive Windows desktop and avoid changing window focus during
+the quick-search test. Tests close their app instances and remove their fixtures.
+
+`package` produces an unsigned Windows NSIS installer in `release`. Windows may
+show SmartScreen warnings for unsigned builds; signing is a release concern, not
+bypassed by the app. Electron requires its first-run binary download to complete.
+
+Preferences and per-library queue snapshots live under Electron's user-data
+directory, normally `%APPDATA%\local-music-player` during development and
+`%APPDATA%\Cadence` when packaged. Startup errors display the actual location.
+`CADENCE_DATA_DIR` can override it for isolated development/testing.
+Library changes retain separate queue snapshots. Logs go to the selected library;
+bootstrap logging goes to the user-data directory before a library is available.
+
+See [architecture](docs/architecture.md), [playlist format](docs/playlists.md) and
+[contributing](CONTRIBUTING.md) for extension points, data contracts and workflow.
+
+## Current boundaries
+
+- Local files only; no downloading, DRM, Spotify integration or cloud sync.
+- Rescan is explicit, not a filesystem watcher. Renaming a file changes its ID and
+  requires updating playlists that reference its old relative path.
+- Track artwork currently uses a title initial; playlist artwork supports PNG,
+  JPEG and WebP.
+- Library metadata is indexed in memory and rebuilt on scan; large scans may take
+  time. Search results are paged in the library and capped at 50 in quick search.
+- There is no auto-updater or installer signing yet.
