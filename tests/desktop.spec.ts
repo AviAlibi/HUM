@@ -16,6 +16,11 @@ import {
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { makeMusic } from './fixtures';
+import {
+  defaultShortcuts,
+  shortcutActions,
+  shortcutLabels,
+} from '../src/shared/contracts';
 
 let application: ElectronApplication;
 let mainWindow: Page;
@@ -49,7 +54,7 @@ async function launch(): Promise<void> {
   if (!libraryPage) throw new Error('Library window did not open.');
   mainWindow = libraryPage;
   await expect(
-    mainWindow.getByRole('heading', { name: 'Your collection.' }),
+    mainWindow.getByRole('navigation', { name: 'Main navigation' }),
   ).toBeVisible();
 }
 
@@ -95,6 +100,12 @@ test('local library, playback, queue, widget, quick search and paused session re
       mainWindow.evaluate(async () => (await window.desktop.getState()).status),
     )
     .toBe('playing');
+  await expect(
+    mainWindow.locator('.track-row[aria-current="true"]'),
+  ).toContainText('Alpha');
+  await expect(
+    mainWindow.getByLabel('Current track', { exact: true }),
+  ).toBeVisible();
   await expect
     .poll(async () =>
       mainWindow.evaluate(
@@ -148,7 +159,7 @@ test('local library, playback, queue, widget, quick search and paused session re
   await mainWindow.screenshot({ path: testInfo.outputPath('library.png') });
 
   await mainWindow
-    .getByRole('button', { name: 'Quick search', exact: true })
+    .getByRole('button', { name: 'Add song', exact: true })
     .click();
   const search = application
     .windows()
@@ -176,7 +187,7 @@ test('local library, playback, queue, widget, quick search and paused session re
   );
 });
 
-test('quick search appends after suggestions and keeps that order through rerolls', async () => {
+test('quick search appends after suggestions and keeps that order through rerolls', async ({}, testInfo) => {
   await makeMusic(library, ['Delta']);
   await selectLibrary();
   await mainWindow.getByRole('button', { name: 'Queue Alpha' }).click();
@@ -192,11 +203,14 @@ test('quick search appends after suggestions and keeps that order through reroll
   if (!search) throw new Error('Quick search window did not open.');
 
   await mainWindow
-    .getByRole('button', { name: 'Quick search', exact: true })
+    .getByRole('button', { name: 'Add song', exact: true })
     .click();
   await search
     .getByRole('textbox', { name: 'Search songs' })
     .fill(target.title);
+  await search.screenshot({
+    path: testInfo.outputPath('hum-quick-search.png'),
+  });
   await search.getByRole('textbox', { name: 'Search songs' }).press('Enter');
   await expect(mainWindow.getByTestId('queue-entry')).toHaveCount(3);
   const after = await mainWindow.evaluate(() => window.desktop.getState());
@@ -213,7 +227,7 @@ test('quick search appends after suggestions and keeps that order through reroll
   expect(rerolled.upcoming[2]).toEqual(after.upcoming[2]);
 
   await mainWindow
-    .getByRole('button', { name: 'Quick search', exact: true })
+    .getByRole('button', { name: 'Add song', exact: true })
     .click();
   await search
     .getByRole('textbox', { name: 'Search songs' })
@@ -225,7 +239,7 @@ test('quick search appends after suggestions and keeps that order through reroll
   expect(clicked.upcoming[3]?.trackId).toBe(target.id);
 });
 
-test('widget collapse shrinks the native window as well as hiding the queue', async () => {
+test('widget collapse shrinks the native window as well as hiding the queue', async ({}, testInfo) => {
   const widget = application
     .windows()
     .find((page) => page.url().includes('view=widget'));
@@ -255,9 +269,12 @@ test('widget collapse shrinks the native window as well as hiding the queue', as
       .toBe(collapsed.height);
     await expect.poll(async () => (await bounds()).resizable).toBe(false);
   }
+  await widget.screenshot({
+    path: testInfo.outputPath('hum-collapsed-widget.png'),
+  });
 });
 
-test('creates and edits playlist JSON, copies artwork, queues its songs and deletes only the playlist', async () => {
+test('creates and edits playlist JSON, copies artwork, queues its songs and deletes only the playlist', async ({}, testInfo) => {
   await selectLibrary();
   await mainWindow.getByRole('button', { name: /^Playlists/ }).click();
   await mainWindow.getByRole('button', { name: 'New playlist' }).click();
@@ -269,6 +286,9 @@ test('creates and edits playlist JSON, copies artwork, queues its songs and dele
     .fill('Music for building things');
   await mainWindow.getByRole('checkbox', { name: /Alpha/ }).check();
   await mainWindow.getByRole('checkbox', { name: /Bravo/ }).check();
+  await mainWindow.screenshot({
+    path: testInfo.outputPath('hum-playlist-dialog.png'),
+  });
   await mainWindow.getByRole('button', { name: 'Save playlist' }).click();
   await expect(
     mainWindow.getByRole('heading', { name: 'Focus', exact: true }),
@@ -315,6 +335,9 @@ test('creates and edits playlist JSON, copies artwork, queues its songs and dele
   await expect(
     mainWindow.getByRole('img', { name: 'Deep focus artwork' }),
   ).toBeVisible();
+  await mainWindow.screenshot({
+    path: testInfo.outputPath('hum-playlists.png'),
+  });
   const edited = JSON.parse(
     await readFile(join(library, 'Playlists', file), 'utf8'),
   );
@@ -342,6 +365,17 @@ test('persists rebindable shortcuts and places quick search on the pointer displ
   await mainWindow
     .getByRole('button', { name: 'Settings', exact: true })
     .click();
+  // Do not compete with another running player for its ordinary shortcuts.
+  for (const action of shortcutActions) {
+    if (action !== 'openSearch') {
+      await mainWindow
+        .getByRole('button', {
+          name: `Clear ${shortcutLabels[action]} shortcut`,
+          exact: true,
+        })
+        .click();
+    }
+  }
   const binding = mainWindow.getByRole('textbox', {
     name: 'Quick song search',
     exact: true,
@@ -361,7 +395,7 @@ test('persists rebindable shortcuts and places quick search on the pointer displ
   );
   expect(registered).toBe(true);
   await mainWindow
-    .getByRole('button', { name: 'Quick search', exact: true })
+    .getByRole('button', { name: 'Add song', exact: true })
     .click();
   const onDisplay = await application.evaluate(({ BrowserWindow, screen }) => {
     const search = BrowserWindow.getAllWindows().find((win) =>
@@ -391,14 +425,171 @@ test('persists rebindable shortcuts and places quick search on the pointer displ
   ).toBe(false);
 });
 
-test('reports malformed playlists without modifying the original JSON', async () => {
+test('reports malformed playlists without modifying the original JSON', async ({}, testInfo) => {
   await mkdir(join(library, 'Playlists'), { recursive: true });
   await writeFile(join(library, 'Playlists', 'broken.json'), '{broken');
   await selectLibrary();
   await expect(
     mainWindow.getByRole('alert').filter({ hasText: 'broken.json' }),
   ).toBeVisible();
+  await mainWindow.screenshot({
+    path: testInfo.outputPath('hum-error-state.png'),
+  });
   expect(
     await readFile(join(library, 'Playlists', 'broken.json'), 'utf8'),
   ).toBe('{broken');
+});
+
+test('hum branding preserves legacy preferences and remains usable at minimum window size', async ({}, testInfo) => {
+  await application.close();
+  await writeFile(
+    join(data, 'settings.json'),
+    JSON.stringify({
+      version: 1,
+      libraryRoot: library,
+      volume: 0.35,
+      shortcuts: defaultShortcuts,
+      widgetPosition: null,
+    }),
+  );
+  await launch();
+  await expect(
+    mainWindow.getByRole('button', { name: 'Queue Alpha' }),
+  ).toBeVisible();
+  const state = await mainWindow.evaluate(() => window.desktop.getState());
+  expect(state.settings.libraryRoot).toBe(library);
+  expect(state.settings.volume).toBe(0.35);
+  const identity = await application.evaluate(({ app }) => ({
+    name: app.getName(),
+    data: app.getPath('userData'),
+  }));
+  expect(identity).toEqual({
+    name: process.env['CADENCE_EXECUTABLE'] ? 'local-music-player' : 'Electron',
+    data,
+  });
+  await expect(mainWindow).toHaveTitle('hum');
+  await expect(
+    mainWindow.getByText('Local library', { exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    mainWindow.getByRole('button', { name: 'Quit hum', exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    mainWindow.getByRole('button', { name: 'Quick search', exact: true }),
+  ).toHaveCount(0);
+  const addBounds = await mainWindow
+    .getByRole('button', { name: 'Add song', exact: true })
+    .boundingBox();
+  const widgetBounds = await mainWindow
+    .getByRole('button', { name: 'Show / hide widget', exact: true })
+    .boundingBox();
+  expect(widgetBounds!.y).toBeGreaterThan(addBounds!.y);
+  await expect(mainWindow.locator('.brand .wordmark')).toHaveText('hum');
+  const widget = application
+    .windows()
+    .find((page) => page.url().includes('view=widget'));
+  if (!widget) throw new Error('Widget window did not open.');
+  await expect(widget.locator('.wordmark')).toHaveText('hum');
+  expect(
+    Number(
+      await mainWindow.locator('.brand .hum-mark').getAttribute('stroke-width'),
+    ),
+  ).toBeLessThan(
+    Number(await widget.locator('.hum-mark').getAttribute('stroke-width')),
+  );
+  expect(
+    await mainWindow
+      .locator('.hum-mark')
+      .first()
+      .evaluate(
+        (element) =>
+          element instanceof SVGSVGElement && element.getBBox().width > 0,
+      ),
+  ).toBe(true);
+
+  await application.evaluate(({ BrowserWindow }) => {
+    BrowserWindow.getAllWindows()
+      .find((win) => win.webContents.getURL().includes('view=library'))!
+      .setSize(850, 620);
+  });
+
+  await expect(
+    mainWindow.getByRole('button', { name: 'Queue Alpha' }),
+  ).toBeVisible();
+  expect(
+    await mainWindow.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+  await mainWindow.screenshot({
+    path: testInfo.outputPath('hum-minimum-library.png'),
+  });
+  await mainWindow
+    .getByRole('button', { name: 'Settings', exact: true })
+    .click();
+  await expect(
+    mainWindow.getByRole('heading', { name: 'Settings' }),
+  ).toBeVisible();
+  await mainWindow.screenshot({
+    path: testInfo.outputPath('hum-settings.png'),
+  });
+  await mainWindow.emulateMedia({ reducedMotion: 'reduce' });
+  expect(
+    await mainWindow
+      .getByRole('button', { name: 'Save shortcuts' })
+      .evaluate((button) => getComputedStyle(button).transitionDuration),
+  ).toBe('0s');
+});
+
+test('edits song titles and artists from the list without changing files or queue references', async ({}, testInfo) => {
+  await selectLibrary();
+  await mainWindow.getByRole('button', { name: 'Queue Alpha' }).click();
+  await mainWindow.getByRole('button', { name: 'Edit Alpha' }).click();
+  await mainWindow
+    .getByRole('textbox', { name: 'Title', exact: true })
+    .fill('   ');
+  await expect(
+    mainWindow.getByRole('button', { name: 'Save changes' }),
+  ).toBeDisabled();
+  await mainWindow.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(
+    mainWindow.getByRole('button', { name: 'Edit Alpha' }),
+  ).toBeVisible();
+  await mainWindow.getByRole('button', { name: 'Edit Alpha' }).click();
+  await mainWindow
+    .getByRole('textbox', { name: 'Title', exact: true })
+    .fill('Night drive');
+  await mainWindow
+    .getByRole('textbox', { name: 'Artist', exact: true })
+    .fill('Example Artist');
+  await mainWindow.screenshot({
+    path: testInfo.outputPath('hum-song-editor.png'),
+  });
+  await mainWindow.getByRole('button', { name: 'Save changes' }).click();
+  await expect(mainWindow.getByRole('dialog')).toHaveCount(0);
+  await expect(mainWindow.getByTestId('queue-entry')).toContainText(
+    'Night drive',
+  );
+  await mainWindow
+    .getByRole('textbox', { name: 'Search songs' })
+    .fill('Example Artist');
+  await expect(mainWindow.getByRole('listitem')).toHaveCount(1);
+  await expect(mainWindow.getByRole('listitem')).toContainText('Night drive');
+  await mainWindow.getByRole('button', { name: 'Rescan', exact: true }).click();
+  await expect(
+    mainWindow.getByRole('button', { name: 'Edit Night drive' }),
+  ).toBeVisible();
+  await application.close();
+  await launch();
+  await expect(
+    mainWindow.getByRole('button', { name: 'Edit Night drive' }),
+  ).toBeVisible();
+  await expect(mainWindow.getByTestId('queue-entry')).toContainText(
+    'Example Artist',
+  );
+  expect((await readdir(join(library, 'Music'))).sort()).toEqual([
+    'Alpha.wav',
+    'Bravo.wav',
+    'Charlie.wav',
+  ]);
 });

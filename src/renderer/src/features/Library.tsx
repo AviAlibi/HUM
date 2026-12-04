@@ -1,13 +1,10 @@
 import { useMemo, useState } from 'react';
 import {
   FolderOpen,
-  Keyboard,
   Library as LibraryIcon,
   ListMusic,
   LoaderCircle,
-  Music2,
   RefreshCw,
-  Search,
   Settings2,
   Upload,
 } from 'lucide-react';
@@ -24,6 +21,7 @@ import {
 } from '../components';
 import { Playlists } from './Playlists';
 import { Settings } from './Settings';
+import { BrandMark, Wordmark } from '../Brand';
 
 export function Library() {
   const { state, run } = usePlayer();
@@ -40,7 +38,7 @@ export function Library() {
     return (
       <div className="loading">
         <Notices />
-        <LoaderCircle className="spin" /> Opening Cadence...
+        <LoaderCircle className="spin" /> Opening hum...
       </div>
     );
   const current = state.tracks.find(
@@ -51,16 +49,16 @@ export function Library() {
       <aside className="sidebar">
         <div className="brand">
           <div className="brand-mark">
-            <Music2 size={23} />
+            <BrandMark size={35} strokeWidth={1.4} />
           </div>
           <div>
-            cadence<span>YOUR LOCAL SOUNDTRACK</span>
+            <Wordmark />
           </div>
         </div>
-        <div className="nav-caption">YOUR SPACE</div>
         <nav aria-label="Main navigation">
           <button
             className={page === 'library' ? 'selected' : ''}
+            aria-current={page === 'library' ? 'page' : undefined}
             onClick={() => setPage('library')}
           >
             <LibraryIcon size={18} /> All music{' '}
@@ -68,6 +66,7 @@ export function Library() {
           </button>
           <button
             className={page === 'playlists' ? 'selected' : ''}
+            aria-current={page === 'playlists' ? 'page' : undefined}
             onClick={() => setPage('playlists')}
           >
             <ListMusic size={18} /> Playlists{' '}
@@ -75,44 +74,14 @@ export function Library() {
           </button>
           <button
             className={page === 'settings' ? 'selected' : ''}
+            aria-current={page === 'settings' ? 'page' : undefined}
             onClick={() => setPage('settings')}
           >
             <Settings2 size={18} /> Settings
           </button>
         </nav>
-        <div className="sidebar-bottom">
-          <button
-            className="button secondary"
-            onClick={() => void run({ type: 'openSearch' })}
-          >
-            <Search size={15} /> Quick search
-          </button>
-          <button
-            className="text-button"
-            onClick={() => void run({ type: 'toggleWidget' })}
-          >
-            Show / hide widget
-          </button>
-          <div className="local-badge">
-            <span /> Offline. And all yours.
-          </div>
-          <button
-            className="text-button muted"
-            onClick={() => void run({ type: 'quit' })}
-          >
-            Quit Cadence
-          </button>
-        </div>
       </aside>
       <main className="main-content">
-        <div className="topbar">
-          <span>
-            <span className="status-dot" /> LOCAL LIBRARY
-          </span>
-          <button className="text-button" onClick={() => setPage('settings')}>
-            <Keyboard size={14} /> Shortcuts
-          </button>
-        </div>
         <div className="page-content">
           <Notices />
           {!state.settings.libraryRoot && (
@@ -121,7 +90,7 @@ export function Library() {
                 <FolderOpen size={28} />
               </div>
               <div>
-                <h2>A home for your music.</h2>
+                <h2>Choose a music directory</h2>
                 <p>
                   Choose a parent directory to get started. Your files stay on
                   your computer.
@@ -144,32 +113,21 @@ export function Library() {
           )}
           {page === 'library' && (
             <>
-              <div className="page-heading">
-                <div>
-                  <span className="eyebrow">GOOD MUSIC. NO DISTRACTIONS.</span>
-                  <h1>
-                    Your collection<span className="accent">.</span>
-                  </h1>
-                  <p className="muted">
-                    {state.tracks.length} songs, always within reach.
-                  </p>
-                </div>
-                <div className="button-row">
-                  <button
-                    className="button secondary"
-                    disabled={!state.settings.libraryRoot || state.busy}
-                    onClick={() => void run({ type: 'rescan' })}
-                  >
-                    <RefreshCw size={15} /> Rescan
-                  </button>
-                  <button
-                    className="button primary"
-                    disabled={!state.settings.libraryRoot || state.busy}
-                    onClick={() => void run({ type: 'importMusic' })}
-                  >
-                    <Upload size={15} /> Import music
-                  </button>
-                </div>
+              <div className="button-row library-toolbar">
+                <button
+                  className="button secondary"
+                  disabled={!state.settings.libraryRoot || state.busy}
+                  onClick={() => void run({ type: 'rescan' })}
+                >
+                  <RefreshCw size={15} /> Rescan
+                </button>
+                <button
+                  className="button primary"
+                  disabled={!state.settings.libraryRoot || state.busy}
+                  onClick={() => void run({ type: 'importMusic' })}
+                >
+                  <Upload size={15} /> Import music
+                </button>
               </div>
               <div className="collection-search">
                 <SearchField
@@ -184,9 +142,9 @@ export function Library() {
               {results.length ? (
                 <>
                   <div className="track-table-heading">
-                    <span>TRACK</span>
-                    <span>ALBUM</span>
-                    <span>TIME</span>
+                    <span>Track</span>
+                    <span>Album</span>
+                    <span>Time</span>
                   </div>
                   <TrackList tracks={results.slice(0, limit)} />
                   {results.length > limit && (
@@ -199,13 +157,7 @@ export function Library() {
                   )}
                 </>
               ) : (
-                <EmptyState
-                  title={
-                    query
-                      ? 'No songs found'
-                      : 'Your next favorite is already yours'
-                  }
-                >
+                <EmptyState title={query ? 'No songs found' : 'No songs'}>
                   <p>
                     {query
                       ? 'Try another title, artist or album.'
@@ -226,8 +178,8 @@ export function Library() {
         <div className="now-playing">
           <SongArt {...(current ? { track: current } : {})} small />
           <div className="track-copy">
-            <strong>{current?.title ?? 'Nothing playing yet'}</strong>
-            <span>{current?.artist ?? 'Pick something you love'}</span>
+            <strong>{current?.title ?? 'Nothing playing'}</strong>
+            <span>{current?.artist ?? ''}</span>
           </div>
           <span className="playback-state">
             {state.status === 'loading'

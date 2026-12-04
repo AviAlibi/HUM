@@ -3,6 +3,7 @@ import { CornerDownLeft, Music2, Plus, X } from 'lucide-react';
 import { searchTracks } from '../../../shared/contracts';
 import { usePlayer } from '../state';
 import { EmptyState, IconButton, Notices, SearchField } from '../components';
+import { BrandMark } from '../Brand';
 
 export function QuickSearch() {
   const { state, run } = usePlayer();
@@ -69,7 +70,7 @@ export function QuickSearch() {
     >
       <div className="quick-header">
         <span className="eyebrow">
-          <Music2 size={13} /> QUICK ADD
+          <BrandMark size={18} /> Quick add
         </span>
         <IconButton
           label="Close quick search"
@@ -118,7 +119,7 @@ export function QuickSearch() {
             <p>
               {state?.settings.libraryRoot
                 ? 'Try another song or import some music.'
-                : 'Open Cadence from the tray to set up your library.'}
+                : 'Open hum from the tray to set up your library.'}
             </p>
           </EmptyState>
         )}

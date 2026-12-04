@@ -145,15 +145,18 @@ export class Controller {
     this.state.settings = settings;
   }
 
-  private sessionPath(root: string): string {
+  private libraryFilePath(
+    root: string,
+    directory: 'sessions' | 'track-metadata',
+  ): string {
     const key = createHash('sha256').update(root).digest('hex');
-    return join(this.dataDirectory, 'sessions', `${key}.json`);
+    return join(this.dataDirectory, directory, `${key}.json`);
   }
 
   private async saveSession(): Promise<void> {
     if (this.library)
       await writeJson(
-        this.sessionPath(this.library.root),
+        this.libraryFilePath(this.library.root, 'sessions'),
         this.queue.snapshot(this.state.position),
       );
   }
@@ -166,12 +169,17 @@ export class Controller {
     this.state.busy = true;
     this.publish();
     try {
-      const library = new Library(root, (message) =>
-        this.notice(message, 'error'),
+      const library = new Library(
+        root,
+        (message) => this.notice(message, 'error'),
+        this.libraryFilePath(root, 'track-metadata'),
       );
       await library.initialize();
       await library.scan();
-      const session = await readJson(this.sessionPath(root), sessionSchema);
+      const session = await readJson(
+        this.libraryFilePath(root, 'sessions'),
+        sessionSchema,
+      );
       await this.saveSession();
       await this.saveSettings({ ...this.state.settings, libraryRoot: root });
       this.stop();
@@ -296,6 +304,12 @@ export class Controller {
       case 'rescan':
         await this.rescan();
         return;
+      case 'updateTrackDetails': {
+        const library = this.requireLibrary();
+        await library.updateTrackDetails(command.trackId, command);
+        this.state.tracks = library.tracks;
+        return;
+      }
       case 'importMusic': {
         const library = this.requireLibrary();
         const paths = await this.ports.chooseMusic();

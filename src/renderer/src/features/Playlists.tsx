@@ -59,7 +59,7 @@ function PlaylistEditor({
             maxLength={100}
             value={name}
             onChange={(event) => setName(event.target.value)}
-            placeholder="Late night sessions"
+            placeholder="Playlist name"
           />
         </label>
         <label className="field">
@@ -68,7 +68,7 @@ function PlaylistEditor({
             maxLength={2000}
             value={description}
             onChange={(event) => setDescription(event.target.value)}
-            placeholder="What's this collection for?"
+            placeholder="Description (optional)"
             rows={2}
           />
         </label>
@@ -137,9 +137,7 @@ export function Playlists() {
     <section>
       <div className="page-heading">
         <div>
-          <span className="eyebrow">MADE BY YOU</span>
-          <h1>Your playlists</h1>
-          <p className="muted">Little collections for every kind of day.</p>
+          <h1>Playlists</h1>
         </div>
         <button
           className="button primary"
@@ -183,7 +181,7 @@ export function Playlists() {
             </div>
             <h3>{playlist.name}</h3>
             <p className="playlist-description muted">
-              {playlist.description || 'Your own local soundtrack.'}
+              {playlist.description || 'No description'}
             </p>
             <div className="section-heading">
               <span className="muted">{playlist.tracks.length} songs</span>

@@ -43,4 +43,4 @@ duplicate entries; direct JSON editing offers exact ordering.
 
 Malformed files and duplicate IDs generate notices and logs; the files are not
 overwritten or repaired automatically. Keep backups before bulk external edits.
-Deleting a playlist in Cadence deletes only its JSON file, not artwork or music.
+Deleting a playlist in hum deletes only its JSON file, not artwork or music.
