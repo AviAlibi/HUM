@@ -83,6 +83,11 @@ be added behind `Library` if measured collection sizes justify it.
 - Settings, playlist and session schemas have explicit versions. Future changes
   must add migrations rather than silently dropping fields or resetting data.
 
+Quick-search append commands explicitly request end placement, after all existing
+entries including suggestions. Library/playlist additions retain their
+before-suggestion priority. Rerolls replace suggestions in place so they do not
+reorder songs already added through quick search.
+
 Malformed settings stop startup with an error showing the storage path.
 Malformed playlists are skipped with visible notices and left untouched.
 Missing playlist tracks block queueing the whole playlist; editing can remove or

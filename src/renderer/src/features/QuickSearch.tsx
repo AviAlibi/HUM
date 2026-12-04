@@ -35,10 +35,11 @@ export function QuickSearch() {
     if (!track || pending) return;
     setPending(true);
     try {
-      const success = await run({
-        type: playNow ? 'playNow' : 'append',
-        trackId: track.id,
-      });
+      const success = await run(
+        playNow
+          ? { type: 'playNow', trackId: track.id }
+          : { type: 'append', trackId: track.id, placement: 'end' },
+      );
       if (success) await run({ type: 'closeSearch' });
     } finally {
       setPending(false);
@@ -125,7 +126,7 @@ export function QuickSearch() {
       <div className="quick-footer">
         <span>↑ ↓ navigate</span>
         <span>
-          <CornerDownLeft size={12} /> add to queue
+          <CornerDownLeft size={12} /> add to end
         </span>
         <span>Shift + Enter play now</span>
         <span>Esc close</span>
