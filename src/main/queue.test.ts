@@ -47,6 +47,45 @@ describe('PlaybackQueue', () => {
     expect(queue.upcoming).toEqual(before);
   });
 
+  it('appends quick-add songs after every existing entry, including a suggestion', () => {
+    const queue = new PlaybackQueue();
+    queue.playNow('current');
+    queue.append('manual');
+    queue.suggest(['suggested']);
+    queue.append('quick-first', 'end');
+    queue.append('quick-second', 'end');
+    expect(queue.current?.trackId).toBe('current');
+    expect(queue.upcoming.map((entry) => entry.trackId)).toEqual([
+      'manual',
+      'suggested',
+      'quick-first',
+      'quick-second',
+    ]);
+  });
+
+  it('replaces a suggestion in place without moving tail additions on reroll', () => {
+    const queue = new PlaybackQueue();
+    queue.append('manual');
+    queue.suggest(['suggested']);
+    queue.append('quick', 'end');
+    const [manual, , quick] = queue.upcoming;
+    queue.suggest(['manual', 'suggested', 'quick', 'replacement']);
+    expect(queue.upcoming.map((entry) => entry.trackId)).toEqual([
+      'manual',
+      'replacement',
+      'quick',
+    ]);
+    expect(queue.upcoming[0]).toBe(manual);
+    expect(queue.upcoming[2]).toBe(quick);
+  });
+
+  it('appends to an empty queue without starting playback', () => {
+    const queue = new PlaybackQueue();
+    queue.append('quick', 'end');
+    expect(queue.current).toBeNull();
+    expect(queue.upcoming.map((entry) => entry.trackId)).toEqual(['quick']);
+  });
+
   it('turns an explicitly reordered suggestion into a manual selection', () => {
     const queue = new PlaybackQueue();
     queue.append('a');

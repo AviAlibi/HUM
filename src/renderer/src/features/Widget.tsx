@@ -19,6 +19,7 @@ import {
 export function Widget() {
   const { state, run } = usePlayer();
   const [expanded, setExpanded] = useState(false);
+  const [resizing, setResizing] = useState(false);
   if (!state)
     return (
       <div className="widget">
@@ -56,13 +57,17 @@ export function Widget() {
           </IconButton>
           <IconButton
             label={expanded ? 'Collapse widget' : 'Expand widget'}
-            onClick={() =>
+            disabled={resizing}
+            aria-busy={resizing}
+            onClick={() => {
+              setResizing(true);
               void run({ type: 'expandWidget', expanded: !expanded }).then(
                 (success) => {
                   if (success) setExpanded(!expanded);
+                  setResizing(false);
                 },
-              )
-            }
+              );
+            }}
           >
             {expanded ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
           </IconButton>

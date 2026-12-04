@@ -39,6 +39,12 @@ The hidden audio window is not tied to visible UI lifetimes. Main/window close
 handlers hide visible windows; quitting flushes storage before destroying the
 audio engine. Session saving failure leaves the app open and reports the error.
 
+Widget expansion/collapse animates the native window bounds, not only its HTML.
+Windows resizing is temporarily unlocked so a fixed-size widget can shrink after
+expansion, then its original resizability is restored. The transition is awaited
+by the command handler, and repeated toggle clicks are disabled until it finishes.
+System reduced-motion preferences skip the animation.
+
 ## Source map
 
 | Module                            | Responsibility                                                    |
@@ -76,6 +82,11 @@ be added behind `Library` if measured collection sizes justify it.
 - Queue snapshots are keyed by a hash of the chosen library root.
 - Settings, playlist and session schemas have explicit versions. Future changes
   must add migrations rather than silently dropping fields or resetting data.
+
+Quick-search append commands explicitly request end placement, after all existing
+entries including suggestions. Library/playlist additions retain their
+before-suggestion priority. Rerolls replace suggestions in place so they do not
+reorder songs already added through quick search.
 
 Malformed settings stop startup with an error showing the storage path.
 Malformed playlists are skipped with visible notices and left untouched.

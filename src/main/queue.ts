@@ -5,13 +5,18 @@ export class PlaybackQueue {
   current: QueueEntry | null = null;
   upcoming: QueueEntry[] = [];
 
-  append(trackId: string): void {
+  append(
+    trackId: string,
+    placement: 'beforeSuggestion' | 'end' = 'beforeSuggestion',
+  ): void {
     const entry: QueueEntry = { id: randomUUID(), trackId, source: 'manual' };
     const suggestionIndex = this.upcoming.findIndex(
       (item) => item.source === 'suggestion',
     );
     this.upcoming.splice(
-      suggestionIndex < 0 ? this.upcoming.length : suggestionIndex,
+      placement === 'end' || suggestionIndex < 0
+        ? this.upcoming.length
+        : suggestionIndex,
       0,
       entry,
     );
@@ -58,10 +63,18 @@ export class PlaybackQueue {
       );
     const trackId = candidates[Math.floor(random() * candidates.length)];
     if (!trackId) throw new Error('Could not choose a song.');
-    this.upcoming = [
-      ...manual,
-      { id: randomUUID(), trackId, source: 'suggestion' },
-    ];
+    const suggestion: QueueEntry = {
+      id: randomUUID(),
+      trackId,
+      source: 'suggestion',
+    };
+    if (previous) {
+      // Quick-add entries may follow the suggestion. A reroll must replace it
+      // in place rather than moving those explicitly queued songs ahead of it.
+      this.upcoming.splice(this.upcoming.indexOf(previous), 1, suggestion);
+    } else {
+      this.upcoming.push(suggestion);
+    }
   }
 
   restore(session: Session, available: Set<string>): number {

@@ -176,6 +176,87 @@ test('local library, playback, queue, widget, quick search and paused session re
   );
 });
 
+test('quick search appends after suggestions and keeps that order through rerolls', async () => {
+  await makeMusic(library, ['Delta']);
+  await selectLibrary();
+  await mainWindow.getByRole('button', { name: 'Queue Alpha' }).click();
+  await mainWindow.getByRole('button', { name: 'Reroll suggestion' }).click();
+  const before = await mainWindow.evaluate(() => window.desktop.getState());
+  const target = before.tracks.find(
+    (track) => !before.upcoming.some((entry) => entry.trackId === track.id),
+  );
+  if (!target) throw new Error('Expected an unqueued fixture song.');
+  const search = application
+    .windows()
+    .find((page) => page.url().includes('view=search'));
+  if (!search) throw new Error('Quick search window did not open.');
+
+  await mainWindow
+    .getByRole('button', { name: 'Quick search', exact: true })
+    .click();
+  await search
+    .getByRole('textbox', { name: 'Search songs' })
+    .fill(target.title);
+  await search.getByRole('textbox', { name: 'Search songs' }).press('Enter');
+  await expect(mainWindow.getByTestId('queue-entry')).toHaveCount(3);
+  const after = await mainWindow.evaluate(() => window.desktop.getState());
+  expect(after.upcoming.map((entry) => entry.trackId)).toEqual([
+    ...before.upcoming.map((entry) => entry.trackId),
+    target.id,
+  ]);
+  expect(after.current).toBeNull();
+
+  await mainWindow.getByRole('button', { name: 'Reroll suggestion' }).click();
+  const rerolled = await mainWindow.evaluate(() => window.desktop.getState());
+  expect(rerolled.upcoming[0]).toEqual(before.upcoming[0]);
+  expect(rerolled.upcoming[1]?.trackId).not.toBe(before.upcoming[1]?.trackId);
+  expect(rerolled.upcoming[2]).toEqual(after.upcoming[2]);
+
+  await mainWindow
+    .getByRole('button', { name: 'Quick search', exact: true })
+    .click();
+  await search
+    .getByRole('textbox', { name: 'Search songs' })
+    .fill(target.title);
+  await search.getByRole('option', { name: new RegExp(target.title) }).click();
+  await expect(mainWindow.getByTestId('queue-entry')).toHaveCount(4);
+  const clicked = await mainWindow.evaluate(() => window.desktop.getState());
+  expect(clicked.upcoming.slice(0, 3)).toEqual(rerolled.upcoming);
+  expect(clicked.upcoming[3]?.trackId).toBe(target.id);
+});
+
+test('widget collapse shrinks the native window as well as hiding the queue', async () => {
+  const widget = application
+    .windows()
+    .find((page) => page.url().includes('view=widget'));
+  if (!widget) throw new Error('Widget window did not open.');
+  const bounds = () =>
+    application.evaluate(({ BrowserWindow }) => {
+      const window = BrowserWindow.getAllWindows().find((win) =>
+        win.webContents.getURL().includes('view=widget'),
+      );
+      if (!window) throw new Error('Widget window did not open.');
+      return { ...window.getBounds(), resizable: window.isResizable() };
+    });
+  const collapsed = await bounds();
+  expect(collapsed.height).toBe(176);
+  for (let cycle = 0; cycle < 2; cycle++) {
+    await widget.getByRole('button', { name: 'Expand widget' }).click();
+    await expect.poll(async () => (await bounds()).height).toBe(590);
+    await widget.getByRole('button', { name: 'Collapse widget' }).click();
+    await expect(
+      widget.getByRole('region', { name: 'Playback queue' }),
+    ).toHaveCount(0);
+    await expect
+      .poll(async () => (await bounds()).height)
+      .toBe(collapsed.height);
+    await expect
+      .poll(() => widget.evaluate(() => window.innerHeight))
+      .toBe(collapsed.height);
+    await expect.poll(async () => (await bounds()).resizable).toBe(false);
+  }
+});
+
 test('creates and edits playlist JSON, copies artwork, queues its songs and deletes only the playlist', async () => {
   await selectLibrary();
   await mainWindow.getByRole('button', { name: /^Playlists/ }).click();

@@ -39,6 +39,7 @@ especially AAC/M4A variations.
 - Persistent queue with removal, reordering and manually prioritized suggestions.
 - Create, edit and delete playlists; choose artwork and queue an entire playlist.
 - Movable, always-on-top widget with expandable queue controls.
+- Smooth native expand/collapse, respecting the system's reduced-motion setting.
 - An **Up next** flash during the last 12 seconds of playback.
 - Quick-search popup on the display containing your pointer: type, use arrow keys,
   press Enter to queue, Shift+Enter to play immediately, or Escape to dismiss.
@@ -73,8 +74,11 @@ Press the quick-search shortcut again while the popup is focused to hide it.
 ### Queue rules
 
 - Appending does not interrupt playback or start it automatically.
-- Manual additions go before an automatic suggestion.
-- Reroll replaces only the suggestion; it cannot overwrite a manual choice.
+- Library and playlist additions go before an automatic suggestion.
+- Quick-search additions go to the very end, after all existing queued songs
+  and suggestions. Enter or clicking a result appends; Shift+Enter still plays now.
+- Reroll replaces only the suggestion, in place; it cannot overwrite a manual
+  choice or move quick-search additions forward.
 - Explicitly moving a suggestion makes it a manual choice.
 - Clear queue removes upcoming entries, not the current song.
 - Remove current skips forward. With no remaining entries, playback stops.
