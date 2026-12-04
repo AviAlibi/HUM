@@ -10,6 +10,7 @@ import {
   screen,
   session,
   shell,
+  systemPreferences,
   Tray,
 } from 'electron';
 import { dirname, join } from 'node:path';
@@ -23,6 +24,7 @@ import {
 } from '../shared/contracts';
 import { errorMessage } from './storage';
 import { mediaResponse } from './media';
+import { resizeWindow } from './window-resize';
 
 const here = dirname(fileURLToPath(import.meta.url));
 if (process.env['CADENCE_DATA_DIR'])
@@ -199,27 +201,32 @@ async function start(): Promise<void> {
       if (widgetWindow?.isVisible()) widgetWindow.hide();
       else widgetWindow?.showInactive();
     },
-    expandWidget: (expanded) => {
+    expandWidget: async (expanded) => {
       if (!widgetWindow) return;
       const display = screen.getDisplayMatching(widgetWindow.getBounds());
       const height = Math.min(expanded ? 590 : 176, display.workArea.height);
-      widgetWindow.setSize(390, height);
       const bounds = widgetWindow.getBounds();
-      widgetWindow.setPosition(
-        Math.max(
-          display.workArea.x,
-          Math.min(
-            bounds.x,
-            display.workArea.x + display.workArea.width - bounds.width,
+      await resizeWindow(
+        widgetWindow,
+        {
+          width: 390,
+          height,
+          x: Math.max(
+            display.workArea.x,
+            Math.min(
+              bounds.x,
+              display.workArea.x + display.workArea.width - 390,
+            ),
           ),
-        ),
-        Math.max(
-          display.workArea.y,
-          Math.min(
-            bounds.y,
-            display.workArea.y + display.workArea.height - height,
+          y: Math.max(
+            display.workArea.y,
+            Math.min(
+              bounds.y,
+              display.workArea.y + display.workArea.height - height,
+            ),
           ),
-        ),
+        },
+        systemPreferences.getAnimationSettings().shouldRenderRichAnimation,
       );
     },
     openSearch: showSearch,

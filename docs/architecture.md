@@ -39,6 +39,12 @@ The hidden audio window is not tied to visible UI lifetimes. Main/window close
 handlers hide visible windows; quitting flushes storage before destroying the
 audio engine. Session saving failure leaves the app open and reports the error.
 
+Widget expansion/collapse animates the native window bounds, not only its HTML.
+Windows resizing is temporarily unlocked so a fixed-size widget can shrink after
+expansion, then its original resizability is restored. The transition is awaited
+by the command handler, and repeated toggle clicks are disabled until it finishes.
+System reduced-motion preferences skip the animation.
+
 ## Source map
 
 | Module                            | Responsibility                                                    |
