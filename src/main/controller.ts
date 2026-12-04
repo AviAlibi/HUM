@@ -27,7 +27,7 @@ export interface DesktopPorts {
   chooseImage(): Promise<string | null>;
   showLibrary(): void;
   toggleWidget(): void;
-  expandWidget(expanded: boolean): void;
+  expandWidget(expanded: boolean): Promise<void>;
   openSearch(): void;
   closeSearch(): void;
   openFolder(path: string): Promise<void>;
@@ -316,7 +316,8 @@ export class Controller {
           )
         )
           throw new Error('Song not found.');
-        if (command.type === 'append') this.queue.append(command.trackId);
+        if (command.type === 'append')
+          this.queue.append(command.trackId, command.placement);
         else {
           this.queue.playNow(command.trackId);
           await this.loadCurrent(true);
@@ -427,7 +428,7 @@ export class Controller {
         this.ports.toggleWidget();
         return;
       case 'expandWidget':
-        this.ports.expandWidget(command.expanded);
+        await this.ports.expandWidget(command.expanded);
         return;
       case 'openSearch':
         this.ports.openSearch();

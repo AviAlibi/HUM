@@ -27,7 +27,7 @@ beforeEach(async () => {
     chooseImage: async () => null,
     showLibrary: () => {},
     toggleWidget: () => {},
-    expandWidget: () => {},
+    expandWidget: async () => {},
     openSearch: () => {},
     closeSearch: () => {},
     openFolder: async () => {},
@@ -45,6 +45,27 @@ afterEach(async () => {
 const trackId = (index: number) => controller.state.tracks[index]!.id;
 
 describe('player commands and audio coordination', () => {
+  it('routes explicit tail additions after suggestions without interrupting playback', async () => {
+    await controller.dispatch({ type: 'playNow', trackId: trackId(0) });
+    await controller.dispatch({ type: 'rerollNext' });
+    const suggested = controller.queue.upcoming[0]!;
+    const remaining = controller.state.tracks.find(
+      (track) => track.id !== trackId(0) && track.id !== suggested.trackId,
+    )!;
+    const generation = controller.state.playbackId;
+    await controller.dispatch({
+      type: 'append',
+      trackId: remaining.id,
+      placement: 'end',
+    });
+    expect(controller.queue.upcoming.map((entry) => entry.trackId)).toEqual([
+      suggested.trackId,
+      remaining.id,
+    ]);
+    expect(controller.queue.current?.trackId).toBe(trackId(0));
+    expect(controller.state.playbackId).toBe(generation);
+  });
+
   it('rescans the current directory without restoring an older queue snapshot', async () => {
     await controller.dispatch({ type: 'playNow', trackId: trackId(0) });
     await controller.dispatch({ type: 'append', trackId: trackId(1) });
