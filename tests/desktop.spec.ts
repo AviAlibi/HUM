@@ -678,3 +678,42 @@ test('shows a scanning modal until a rescan completes', async () => {
     (await mainWindow.evaluate(() => window.desktop.getState())).tracks,
   ).toHaveLength(303);
 });
+
+test('header divider stays below native window controls when restored and maximized', async () => {
+  const nativeWindow = await application.browserWindow(mainWindow);
+  for (const maximized of [false, true, false]) {
+    await nativeWindow.evaluate((window, maximize) => {
+      if (maximize) window.maximize();
+      else window.unmaximize();
+    }, maximized);
+    await expect
+      .poll(() => nativeWindow.evaluate((window) => window.isMaximized()))
+      .toBe(maximized);
+    await expect
+      .poll(() =>
+        mainWindow.evaluate(() => {
+          const header = document.querySelector('.app-titlebar');
+          if (!header || !('windowControlsOverlay' in navigator))
+            throw new Error('Window controls overlay is unavailable.');
+          const overlay = navigator.windowControlsOverlay;
+          if (
+            typeof overlay !== 'object' ||
+            overlay === null ||
+            !('getTitlebarAreaRect' in overlay) ||
+            typeof overlay.getTitlebarAreaRect !== 'function'
+          ) {
+            throw new Error('Window controls geometry is unavailable.');
+          }
+          const controls: unknown = overlay.getTitlebarAreaRect();
+          if (!(controls instanceof DOMRect) || controls.height <= 0)
+            throw new Error('Invalid window controls rectangle.');
+          const border = parseFloat(getComputedStyle(header).borderBottomWidth);
+          if (border <= 0) throw new Error('Header divider is missing.');
+          return (
+            header.getBoundingClientRect().bottom - border - controls.bottom
+          );
+        }),
+      )
+      .toBeGreaterThanOrEqual(0);
+  }
+});

@@ -78,7 +78,8 @@ function makeWindow(
           titleBarOverlay: {
             color: '#1c1b18',
             symbolColor: '#f1e8d9',
-            height: 52,
+            // Keep the 1px renderer divider below the native controls.
+            height: 51,
           },
         }
       : {}),

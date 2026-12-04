@@ -96,8 +96,9 @@ compatibility with previously saved queues; no new suggestions are generated.
 The main window uses Electron's hidden title bar and native title-bar overlay,
 not custom IPC implementations of minimize/maximize/close. This retains native
 Windows accessibility and Snap Layout behavior. The renderer reserves the
-overlay height and draws a single draggable branded header. The widget and
-quick-search window retain their existing frameless behavior.
+overlay height and draws a single draggable branded header. The native overlay
+ends above the header's bottom divider so it cannot cover that border. The widget
+and quick-search window retain their existing frameless behavior.
 
 UI queue-clear buttons show a confirmation modal before dispatching `clearQueue`;
 the optional global clear shortcut stays direct. Rescan shows a non-dismissible
