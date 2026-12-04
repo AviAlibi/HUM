@@ -316,7 +316,8 @@ export class Controller {
           )
         )
           throw new Error('Song not found.');
-        if (command.type === 'append') this.queue.append(command.trackId);
+        if (command.type === 'append')
+          this.queue.append(command.trackId, command.placement);
         else {
           this.queue.playNow(command.trackId);
           await this.loadCurrent(true);
