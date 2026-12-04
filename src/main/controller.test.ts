@@ -1,0 +1,155 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { mkdtemp, rm, unlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { Controller, type DesktopPorts } from './controller';
+import type { AudioInstruction } from '../shared/contracts';
+import { makeMusic } from '../../tests/fixtures';
+
+let temporary: string;
+let root: string;
+let controller: Controller;
+let instructions: AudioInstruction[];
+let ports: DesktopPorts;
+beforeEach(async () => {
+  temporary = await mkdtemp(join(tmpdir(), 'cadence-controller-'));
+  root = join(temporary, 'library');
+  await makeMusic(root);
+  instructions = [];
+  ports = {
+    publish: () => {},
+    progress: () => {},
+    audio: (instruction) => {
+      instructions.push(instruction);
+    },
+    chooseDirectory: async () => root,
+    chooseMusic: async () => [],
+    chooseImage: async () => null,
+    showLibrary: () => {},
+    toggleWidget: () => {},
+    expandWidget: () => {},
+    openSearch: () => {},
+    closeSearch: () => {},
+    openFolder: async () => {},
+    quit: () => {},
+  };
+  controller = new Controller(join(temporary, 'data'), ports);
+  await controller.initialize();
+  await controller.audioEvent({ type: 'ready' });
+  await controller.dispatch({ type: 'chooseRoot' });
+});
+afterEach(async () => {
+  await rm(temporary, { recursive: true, force: true });
+});
+
+const trackId = (index: number) => controller.state.tracks[index]!.id;
+
+describe('player commands and audio coordination', () => {
+  it('rescans the current directory without restoring an older queue snapshot', async () => {
+    await controller.dispatch({ type: 'playNow', trackId: trackId(0) });
+    await controller.dispatch({ type: 'append', trackId: trackId(1) });
+    const currentEntry = controller.queue.current?.id;
+    await controller.dispatch({ type: 'chooseRoot' });
+    expect(controller.queue.current?.id).toBe(currentEntry);
+    expect(controller.queue.upcoming.map((entry) => entry.trackId)).toEqual([
+      trackId(1),
+    ]);
+  });
+
+  it('serializes queue edits and ignores duplicate or outdated ended events', async () => {
+    await Promise.all(
+      [0, 1, 2].map((index) =>
+        controller.dispatch({ type: 'append', trackId: trackId(index) }),
+      ),
+    );
+    await controller.dispatch({ type: 'togglePlayback' });
+    const generation = controller.state.playbackId;
+    expect(controller.queue.current?.trackId).toBe(trackId(0));
+    await controller.audioEvent({ type: 'ended', playbackId: generation });
+    await controller.audioEvent({ type: 'ended', playbackId: generation });
+    expect(controller.queue.current?.trackId).toBe(trackId(1));
+    expect(controller.queue.upcoming.map((entry) => entry.trackId)).toEqual([
+      trackId(2),
+    ]);
+  });
+
+  it('clears only upcoming songs and removes current by advancing', async () => {
+    await controller.dispatch({ type: 'playNow', trackId: trackId(0) });
+    await controller.dispatch({ type: 'append', trackId: trackId(1) });
+    await controller.dispatch({ type: 'clearQueue' });
+    expect(controller.queue.current?.trackId).toBe(trackId(0));
+    await controller.dispatch({ type: 'append', trackId: trackId(2) });
+    await controller.dispatch({ type: 'removeCurrent' });
+    expect(controller.queue.current?.trackId).toBe(trackId(2));
+    await controller.dispatch({ type: 'removeCurrent' });
+    expect(controller.state.status).toBe('idle');
+    expect(instructions.at(-1)?.type).toBe('stop');
+  });
+
+  it('restores the queue and position paused after restart', async () => {
+    await controller.dispatch({ type: 'playNow', trackId: trackId(0) });
+    await controller.dispatch({ type: 'append', trackId: trackId(1) });
+    await controller.audioEvent({
+      type: 'progress',
+      playbackId: controller.state.playbackId,
+      position: 7,
+      duration: 30,
+    });
+    await controller.shutdown();
+    const restored = new Controller(join(temporary, 'data'), ports);
+    await restored.initialize();
+    await restored.audioEvent({ type: 'ready' });
+    expect(restored.state.status).toBe('paused');
+    expect(restored.state.position).toBe(7);
+    expect(restored.queue.current?.trackId).toBe(trackId(0));
+    expect(restored.queue.upcoming).toHaveLength(1);
+    expect(instructions.at(-1)).toMatchObject({
+      type: 'load',
+      autoplay: false,
+      position: 7,
+    });
+  });
+
+  it('surfaces errors without poisoning subsequent commands', async () => {
+    await expect(
+      controller.dispatch({ type: 'append', trackId: 'missing' }),
+    ).rejects.toThrow('Song not found');
+    await controller.dispatch({ type: 'append', trackId: trackId(0) });
+    expect(controller.queue.upcoming).toHaveLength(1);
+    expect(
+      controller.state.notices.some(
+        (notice) => notice.message === 'Song not found.',
+      ),
+    ).toBe(true);
+  });
+
+  it('stops missing current files on rescan and reports removals', async () => {
+    await controller.dispatch({ type: 'playNow', trackId: trackId(0) });
+    await unlink(join(root, 'Music', 'Alpha.wav'));
+    await controller.dispatch({ type: 'rescan' });
+    expect(controller.queue.current).toBeNull();
+    expect(controller.state.status).toBe('idle');
+    expect(controller.state.notices.at(-1)?.message).toContain(
+      '1 missing song',
+    );
+  });
+
+  it('preserves paused intent against delayed playing events', async () => {
+    await controller.dispatch({ type: 'playNow', trackId: trackId(0) });
+    await controller.dispatch({ type: 'togglePlayback' });
+    await controller.audioEvent({
+      type: 'playing',
+      playbackId: controller.state.playbackId,
+    });
+    expect(controller.state.status).toBe('paused');
+    expect(instructions.at(-1)?.type).toBe('pause');
+  });
+
+  it('keeps the previous library when selecting an unusable directory', async () => {
+    ports.chooseDirectory = async () => join(root, 'Music', 'Alpha.wav');
+    await expect(controller.dispatch({ type: 'chooseRoot' })).rejects.toThrow();
+    expect(controller.library?.root).toBe(root);
+    expect(controller.state.settings.libraryRoot).toBe(root);
+    expect(controller.state.busy).toBe(false);
+  });
+});

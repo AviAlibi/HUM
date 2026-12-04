@@ -1,0 +1,193 @@
+import { z } from 'zod';
+
+export const shortcutActions = [
+  'togglePlayback',
+  'skip',
+  'removeCurrent',
+  'removeNext',
+  'rerollNext',
+  'clearQueue',
+  'toggleWidget',
+  'openSearch',
+] as const;
+export type ShortcutAction = (typeof shortcutActions)[number];
+export const shortcutLabels: Record<ShortcutAction, string> = {
+  togglePlayback: 'Play / pause',
+  skip: 'Skip current song',
+  removeCurrent: 'Remove current song',
+  removeNext: 'Remove next song',
+  rerollNext: 'Reroll next suggestion',
+  clearQueue: 'Clear upcoming queue',
+  toggleWidget: 'Show / hide widget',
+  openSearch: 'Quick song search',
+};
+export const defaultShortcuts: Record<ShortcutAction, string> = {
+  togglePlayback: 'CommandOrControl+Alt+Space',
+  skip: 'CommandOrControl+Alt+Right',
+  removeCurrent: '',
+  removeNext: '',
+  rerollNext: 'CommandOrControl+Alt+R',
+  clearQueue: '',
+  toggleWidget: 'CommandOrControl+Alt+W',
+  openSearch: 'CommandOrControl+Alt+K',
+};
+export const shortcutsSchema = z.record(
+  z.enum(shortcutActions),
+  z.string().max(100),
+);
+export const settingsSchema = z.object({
+  version: z.literal(1).default(1),
+  libraryRoot: z.string().nullable().default(null),
+  volume: z.number().min(0).max(1).default(0.7),
+  shortcuts: shortcutsSchema.default(defaultShortcuts),
+  widgetPosition: z
+    .object({ x: z.number(), y: z.number() })
+    .nullable()
+    .default(null),
+});
+export type Settings = z.infer<typeof settingsSchema>;
+
+export const trackSchema = z.object({
+  id: z.string(),
+  relativePath: z.string(),
+  title: z.string(),
+  artist: z.string(),
+  album: z.string(),
+  duration: z.number().nonnegative(),
+});
+export type Track = z.infer<typeof trackSchema>;
+export const playlistSchema = z.object({
+  version: z.literal(1),
+  id: z.uuid(),
+  name: z.string().trim().min(1).max(100),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+  image: z.string().nullable(),
+  description: z.string().max(2000),
+  tracks: z.array(z.string().min(1)).max(100_000),
+});
+export type Playlist = z.infer<typeof playlistSchema>;
+export const queueEntrySchema = z.object({
+  id: z.uuid(),
+  trackId: z.string(),
+  source: z.enum(['manual', 'suggestion']),
+});
+export type QueueEntry = z.infer<typeof queueEntrySchema>;
+export const sessionSchema = z.object({
+  version: z.literal(1),
+  current: queueEntrySchema.nullable(),
+  upcoming: z.array(queueEntrySchema),
+  position: z.number().nonnegative(),
+});
+export type Session = z.infer<typeof sessionSchema>;
+export type PlaybackStatus =
+  'idle' | 'loading' | 'playing' | 'paused' | 'error';
+export interface AppState {
+  settings: Settings;
+  tracks: Track[];
+  playlists: Playlist[];
+  current: QueueEntry | null;
+  upcoming: QueueEntry[];
+  status: PlaybackStatus;
+  position: number;
+  duration: number;
+  playbackId: number;
+  busy: boolean;
+  notices: { id: string; message: string; level: 'error' | 'info' }[];
+}
+export type PlaybackProgress = Pick<
+  AppState,
+  'position' | 'duration' | 'status' | 'playbackId'
+>;
+
+export const commandSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('chooseRoot') }),
+  z.object({ type: z.literal('rescan') }),
+  z.object({ type: z.literal('importMusic') }),
+  z.object({ type: z.literal('append'), trackId: z.string() }),
+  z.object({ type: z.literal('playNow'), trackId: z.string() }),
+  z.object({ type: z.literal('removeEntry'), entryId: z.uuid() }),
+  z.object({
+    type: z.literal('moveEntry'),
+    entryId: z.uuid(),
+    direction: z.enum(['up', 'down']),
+  }),
+  z.object({ type: z.literal('togglePlayback') }),
+  z.object({ type: z.literal('skip') }),
+  z.object({ type: z.literal('removeCurrent') }),
+  z.object({ type: z.literal('removeNext') }),
+  z.object({ type: z.literal('rerollNext') }),
+  z.object({ type: z.literal('clearQueue') }),
+  z.object({ type: z.literal('seek'), position: z.number().nonnegative() }),
+  z.object({ type: z.literal('volume'), volume: z.number().min(0).max(1) }),
+  z.object({ type: z.literal('saveShortcuts'), shortcuts: shortcutsSchema }),
+  z.object({
+    type: z.literal('savePlaylist'),
+    id: z.uuid().optional(),
+    name: z.string().trim().min(1).max(100),
+    description: z.string().max(2000),
+    tracks: z.array(z.string()),
+  }),
+  z.object({ type: z.literal('choosePlaylistImage'), playlistId: z.uuid() }),
+  z.object({ type: z.literal('deletePlaylist'), playlistId: z.uuid() }),
+  z.object({ type: z.literal('appendPlaylist'), playlistId: z.uuid() }),
+  z.object({ type: z.literal('showLibrary') }),
+  z.object({ type: z.literal('toggleWidget') }),
+  z.object({ type: z.literal('expandWidget'), expanded: z.boolean() }),
+  z.object({ type: z.literal('openSearch') }),
+  z.object({ type: z.literal('closeSearch') }),
+  z.object({ type: z.literal('dismissNotice'), id: z.string() }),
+  z.object({ type: z.literal('openLibraryFolder') }),
+  z.object({ type: z.literal('quit') }),
+]);
+export type Command = z.infer<typeof commandSchema>;
+
+export const audioEventSchema = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('ready') }),
+  z.object({
+    type: z.literal('progress'),
+    playbackId: z.number(),
+    position: z.number().nonnegative(),
+    duration: z.number().nonnegative(),
+  }),
+  z.object({ type: z.literal('ended'), playbackId: z.number() }),
+  z.object({ type: z.literal('playing'), playbackId: z.number() }),
+  z.object({ type: z.literal('paused'), playbackId: z.number() }),
+  z.object({
+    type: z.literal('error'),
+    playbackId: z.number(),
+    message: z.string(),
+  }),
+]);
+export type AudioEvent = z.infer<typeof audioEventSchema>;
+export interface AudioInstruction {
+  type: 'load' | 'play' | 'pause' | 'seek' | 'volume' | 'stop';
+  playbackId: number;
+  url?: string;
+  position?: number;
+  volume?: number;
+  autoplay?: boolean;
+}
+export interface DesktopApi {
+  getState(): Promise<AppState>;
+  execute(command: Command): Promise<void>;
+  onState(listener: (state: AppState) => void): () => void;
+  onProgress(listener: (progress: PlaybackProgress) => void): () => void;
+}
+export interface AudioApi {
+  send(event: AudioEvent): void;
+  onInstruction(listener: (instruction: AudioInstruction) => void): () => void;
+}
+
+export function mediaUrl(kind: 'track' | 'artwork', id: string): string {
+  return `cadence://media/${kind}/${encodeURIComponent(id)}`;
+}
+
+export function searchTracks(tracks: Track[], query: string): Track[] {
+  const words = query.toLocaleLowerCase().trim().split(/\s+/).filter(Boolean);
+  return tracks.filter((track) => {
+    const text =
+      `${track.title} ${track.artist} ${track.album} ${track.relativePath}`.toLocaleLowerCase();
+    return words.every((word) => text.includes(word));
+  });
+}

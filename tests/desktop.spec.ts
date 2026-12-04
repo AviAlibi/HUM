@@ -1,0 +1,323 @@
+import {
+  _electron as electron,
+  expect,
+  test,
+  type ElectronApplication,
+  type Page,
+} from '@playwright/test';
+import {
+  mkdtemp,
+  mkdir,
+  readFile,
+  readdir,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { makeMusic } from './fixtures';
+
+let application: ElectronApplication;
+let mainWindow: Page;
+let temporary: string;
+let library: string;
+let data: string;
+
+async function launch(): Promise<void> {
+  const env: Record<string, string> = Object.fromEntries(
+    Object.entries(process.env).filter(
+      (entry): entry is [string, string] => entry[1] !== undefined,
+    ),
+  );
+  env['CADENCE_DATA_DIR'] = data;
+  delete env['ELECTRON_RUN_AS_NODE'];
+  const executablePath = process.env['CADENCE_EXECUTABLE'];
+  application = await electron.launch({
+    ...(executablePath
+      ? { executablePath, args: [] }
+      : { args: [join(process.cwd(), 'out', 'main', 'index.js')] }),
+    env,
+  });
+  await expect
+    .poll(() =>
+      application.windows().some((page) => page.url().includes('view=library')),
+    )
+    .toBe(true);
+  const libraryPage = application
+    .windows()
+    .find((page) => page.url().includes('view=library'));
+  if (!libraryPage) throw new Error('Library window did not open.');
+  mainWindow = libraryPage;
+  await expect(
+    mainWindow.getByRole('heading', { name: 'Your collection.' }),
+  ).toBeVisible();
+}
+
+test.beforeEach(async () => {
+  temporary = await mkdtemp(join(tmpdir(), 'cadence-desktop-'));
+  library = join(temporary, 'library');
+  data = join(temporary, 'data');
+  await makeMusic(library);
+  await launch();
+});
+
+test.afterEach(async () => {
+  await application?.close();
+  await rm(temporary, { recursive: true, force: true });
+});
+
+async function selectLibrary(): Promise<void> {
+  await application.evaluate(({ dialog }, root) => {
+    dialog.showOpenDialog = async () => ({
+      canceled: false,
+      filePaths: [root],
+    });
+  }, library);
+  await mainWindow
+    .getByRole('button', { name: 'Choose directory', exact: true })
+    .click();
+  await expect(
+    mainWindow.getByRole('button', { name: 'Queue Alpha' }),
+  ).toBeVisible();
+}
+
+test('local library, playback, queue, widget, quick search and paused session restoration', async ({}, testInfo) => {
+  await selectLibrary();
+  await mainWindow.getByRole('button', { name: 'Queue Alpha' }).click();
+  await mainWindow.getByRole('button', { name: 'Queue Bravo' }).click();
+  await expect(mainWindow.getByTestId('queue-entry')).toHaveCount(2);
+  await mainWindow.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect(
+    mainWindow.getByRole('button', { name: 'Pause', exact: true }),
+  ).toBeVisible();
+  await expect
+    .poll(async () =>
+      mainWindow.evaluate(async () => (await window.desktop.getState()).status),
+    )
+    .toBe('playing');
+  await expect
+    .poll(async () =>
+      mainWindow.evaluate(
+        async () => (await window.desktop.getState()).position,
+      ),
+    )
+    .toBeGreaterThan(0);
+  await mainWindow.getByRole('button', { name: 'Pause', exact: true }).click();
+  await expect
+    .poll(async () =>
+      mainWindow.evaluate(async () => (await window.desktop.getState()).status),
+    )
+    .toBe('paused');
+  await mainWindow.getByRole('slider', { name: 'Playback position' }).fill('5');
+  const range = await application.evaluate(
+    async ({ net }, id) => {
+      const response = await net.fetch(`cadence://media/track/${id}`, {
+        headers: { Range: 'bytes=0-43' },
+      });
+      return {
+        status: response.status,
+        contentRange: response.headers.get('content-range'),
+        size: (await response.arrayBuffer()).byteLength,
+      };
+    },
+    (await mainWindow.evaluate(() => window.desktop.getState())).current!
+      .trackId,
+  );
+  expect(range).toEqual({
+    status: 206,
+    contentRange: 'bytes 0-43/480044',
+    size: 44,
+  });
+  await expect
+    .poll(async () =>
+      mainWindow.evaluate(
+        async () => (await window.desktop.getState()).position,
+      ),
+    )
+    .toBeCloseTo(5, 0);
+
+  const widget = application
+    .windows()
+    .find((page) => page.url().includes('view=widget'))!;
+  await widget.getByRole('button', { name: 'Expand widget' }).click();
+  await expect(
+    widget.getByRole('region', { name: 'Playback queue' }),
+  ).toBeVisible();
+  await expect(widget.getByTestId('queue-entry')).toHaveCount(1);
+  await widget.screenshot({ path: testInfo.outputPath('widget.png') });
+  await mainWindow.screenshot({ path: testInfo.outputPath('library.png') });
+
+  await mainWindow
+    .getByRole('button', { name: 'Quick search', exact: true })
+    .click();
+  const search = application
+    .windows()
+    .find((page) => page.url().includes('view=search'))!;
+  await search.getByRole('textbox', { name: 'Search songs' }).fill('Charlie');
+  await search.getByRole('textbox', { name: 'Search songs' }).press('Enter');
+  await expect(mainWindow.getByTestId('queue-entry')).toHaveCount(2);
+  await expect(mainWindow.getByTestId('queue-entry').last()).toContainText(
+    'Charlie',
+  );
+
+  await mainWindow
+    .getByRole('button', { name: 'Remove Bravo from queue' })
+    .click();
+  await expect(mainWindow.getByTestId('queue-entry')).toHaveCount(1);
+  await application.close();
+  await launch();
+  await expect(mainWindow.getByTestId('queue-entry')).toHaveCount(1);
+  await expect(mainWindow.getByTestId('queue-entry')).toContainText('Charlie');
+  const state = await mainWindow.evaluate(() => window.desktop.getState());
+  expect(state.status).toBe('paused');
+  expect(state.position).toBeCloseTo(5, 0);
+  expect(await readdir(library)).toEqual(
+    expect.arrayContaining(['Music', 'Playlists', 'logs']),
+  );
+});
+
+test('creates and edits playlist JSON, copies artwork, queues its songs and deletes only the playlist', async () => {
+  await selectLibrary();
+  await mainWindow.getByRole('button', { name: /^Playlists/ }).click();
+  await mainWindow.getByRole('button', { name: 'New playlist' }).click();
+  await mainWindow
+    .getByRole('textbox', { name: 'Name', exact: true })
+    .fill('Focus');
+  await mainWindow
+    .getByRole('textbox', { name: 'Description' })
+    .fill('Music for building things');
+  await mainWindow.getByRole('checkbox', { name: /Alpha/ }).check();
+  await mainWindow.getByRole('checkbox', { name: /Bravo/ }).check();
+  await mainWindow.getByRole('button', { name: 'Save playlist' }).click();
+  await expect(
+    mainWindow.getByRole('heading', { name: 'Focus', exact: true }),
+  ).toBeVisible();
+  const files = await readdir(join(library, 'Playlists'));
+  const file = files.find((name) => name.endsWith('.json'))!;
+  const first = JSON.parse(
+    await readFile(join(library, 'Playlists', file), 'utf8'),
+  );
+  expect(first).toMatchObject({
+    name: 'Focus',
+    description: 'Music for building things',
+    image: null,
+    tracks: ['Alpha.wav', 'Bravo.wav'],
+  });
+  expect(first.createdAt).toBeTruthy();
+  expect(first.updatedAt).toBeTruthy();
+
+  await mainWindow.getByRole('button', { name: 'Edit Focus' }).click();
+  await mainWindow
+    .getByRole('textbox', { name: 'Name', exact: true })
+    .fill('Deep focus');
+  await mainWindow.getByRole('button', { name: 'Save playlist' }).click();
+  await expect(
+    mainWindow.getByRole('heading', { name: 'Deep focus', exact: true }),
+  ).toBeVisible();
+  const cover = join(temporary, 'cover.png');
+  await writeFile(
+    cover,
+    Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==',
+      'base64',
+    ),
+  );
+  await application.evaluate(({ dialog }, path) => {
+    dialog.showOpenDialog = async () => ({
+      canceled: false,
+      filePaths: [path],
+    });
+  }, cover);
+  await mainWindow
+    .getByRole('button', { name: 'Change artwork for Deep focus' })
+    .click();
+  await expect(
+    mainWindow.getByRole('img', { name: 'Deep focus artwork' }),
+  ).toBeVisible();
+  const edited = JSON.parse(
+    await readFile(join(library, 'Playlists', file), 'utf8'),
+  );
+  expect(edited.createdAt).toBe(first.createdAt);
+  expect(edited.image).toMatch(/^Playlists\/artwork\//);
+  await mainWindow.getByRole('button', { name: 'Queue all' }).click();
+  await expect(mainWindow.getByTestId('queue-entry')).toHaveCount(2);
+  await mainWindow.getByRole('button', { name: 'Delete Deep focus' }).click();
+  await mainWindow
+    .getByRole('button', { name: 'Delete playlist', exact: true })
+    .click();
+  await expect(
+    mainWindow.getByRole('heading', { name: 'Deep focus', exact: true }),
+  ).toHaveCount(0);
+  expect(await readdir(join(library, 'Music'))).toHaveLength(3);
+  expect(
+    (await readdir(join(library, 'Playlists'))).filter((name) =>
+      name.endsWith('.json'),
+    ),
+  ).toHaveLength(0);
+});
+
+test('persists rebindable shortcuts and places quick search on the pointer display', async () => {
+  await selectLibrary();
+  await mainWindow
+    .getByRole('button', { name: 'Settings', exact: true })
+    .click();
+  const binding = mainWindow.getByRole('textbox', {
+    name: 'Quick song search',
+    exact: true,
+  });
+  await binding.focus();
+  await binding.press('Control+Alt+J');
+  await mainWindow.getByRole('button', { name: 'Save shortcuts' }).click();
+  await expect(
+    mainWindow.getByText('Keyboard shortcuts saved.', { exact: true }),
+  ).toBeVisible();
+  expect(
+    JSON.parse(await readFile(join(data, 'settings.json'), 'utf8')).shortcuts
+      .openSearch,
+  ).toBe('Control+Alt+J');
+  const registered = await application.evaluate(({ globalShortcut }) =>
+    globalShortcut.isRegistered('Control+Alt+J'),
+  );
+  expect(registered).toBe(true);
+  await mainWindow
+    .getByRole('button', { name: 'Quick search', exact: true })
+    .click();
+  const onDisplay = await application.evaluate(({ BrowserWindow, screen }) => {
+    const search = BrowserWindow.getAllWindows().find((win) =>
+      win.webContents.getURL().includes('view=search'),
+    )!;
+    const pointerDisplay = screen.getDisplayNearestPoint(
+      screen.getCursorScreenPoint(),
+    );
+    const bounds = search.getBounds();
+    return (
+      search.isVisible() &&
+      bounds.x >= pointerDisplay.workArea.x &&
+      bounds.x + bounds.width <=
+        pointerDisplay.workArea.x + pointerDisplay.workArea.width
+    );
+  });
+  expect(onDisplay).toBe(true);
+  await mainWindow.evaluate(() =>
+    window.desktop.execute({ type: 'openSearch' }),
+  );
+  expect(
+    await application.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows()
+        .find((win) => win.webContents.getURL().includes('view=search'))!
+        .isVisible(),
+    ),
+  ).toBe(false);
+});
+
+test('reports malformed playlists without modifying the original JSON', async () => {
+  await mkdir(join(library, 'Playlists'), { recursive: true });
+  await writeFile(join(library, 'Playlists', 'broken.json'), '{broken');
+  await selectLibrary();
+  await expect(
+    mainWindow.getByRole('alert').filter({ hasText: 'broken.json' }),
+  ).toBeVisible();
+  expect(
+    await readFile(join(library, 'Playlists', 'broken.json'), 'utf8'),
+  ).toBe('{broken');
+});

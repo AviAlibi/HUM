@@ -1,0 +1,147 @@
+# Architecture
+
+## Principles
+
+1. One authoritative owner for queue and playback intent: the main process.
+2. User files are portable; application preferences are separate.
+3. Every input surface dispatches the same typed commands.
+4. Persistence is validated, versioned and atomically replaced.
+5. Errors are visible and logged; invalid user data is not silently overwritten.
+6. Prefer small feature modules over speculative repositories, DI frameworks or
+   service layers.
+
+## Process model
+
+```text
+Library / settings React window
+Expandable widget React window
+Quick-search React popup
+          |
+          | narrowly scoped contextBridge preload API
+          v
+Electron main process
+  Controller -> PlaybackQueue
+             -> Library -> Music + playlist JSON
+             -> ShortcutManager
+             -> Settings + per-library session JSON
+             -> Logger
+          |
+          | audio instructions / generation-tagged audio events
+          v
+Persistent hidden audio renderer -> HTMLAudioElement
+          |
+          | cadence://media/track/<id>
+          v
+Main-process ID resolution -> bounded, seekable local file response
+```
+
+The hidden audio window is not tied to visible UI lifetimes. Main/window close
+handlers hide visible windows; quitting flushes storage before destroying the
+audio engine. Session saving failure leaves the app open and reports the error.
+
+## Source map
+
+| Module                            | Responsibility                                                    |
+| --------------------------------- | ----------------------------------------------------------------- |
+| `src/shared/contracts.ts`         | Zod schemas, IPC types, commands, shortcuts and search            |
+| `src/main/index.ts`               | Electron lifecycle, windows, dialogs, tray and IPC authorization  |
+| `src/main/controller.ts`          | Serialized commands, playback intent and persistence coordination |
+| `src/main/queue.ts`               | Queue transitions, entry identities and suggestion rules          |
+| `src/main/library.ts`             | Directory layout, metadata scanning, imports and playlists        |
+| `src/main/media.ts`               | Bounded streaming with HTTP byte-range semantics                  |
+| `src/main/storage.ts`             | Validated JSON reads and atomic writes                            |
+| `src/main/shortcuts.ts`           | Transactional global shortcut registration                        |
+| `src/main/logger.ts`              | Local bounded log rotation                                        |
+| `src/preload/index.ts`            | Role-specific renderer capabilities                               |
+| `src/renderer/src/audio.ts`       | Audio element lifecycle and event translation                     |
+| `src/renderer/src/state.tsx`      | Shared React state subscription and command execution             |
+| `src/renderer/src/components.tsx` | Reusable controls, queue, notices, modal and track list           |
+| `src/renderer/src/features`       | Library, playlists, settings, widget and quick-search UI          |
+| `src/renderer/src/theme.css`      | Shared design tokens                                              |
+
+## Data decisions
+
+Playlists are the requested JSON source of truth, not database rows. Settings and
+queue snapshots are small JSON files. The music index is derived and kept in
+memory. SQLite is deliberately not introduced in this foundation: there is no
+authoritative relational data requiring it, and avoiding a native dependency
+keeps Electron packaging simpler. A disposable SQLite metadata/search cache can
+be added behind `Library` if measured collection sizes justify it.
+
+- A track ID is SHA-256 of its Music-relative, slash-normalized path.
+- A queue entry has its own UUID. Duplicate occurrences of a song stay independent.
+- Each playlist has a stable UUID regardless of its JSON filename.
+- Playlist song references are relative paths, preserving portability.
+- Images selected through the app are copied to `Playlists/artwork`.
+- Queue snapshots are keyed by a hash of the chosen library root.
+- Settings, playlist and session schemas have explicit versions. Future changes
+  must add migrations rather than silently dropping fields or resetting data.
+
+Malformed settings stop startup with an error showing the storage path.
+Malformed playlists are skipped with visible notices and left untouched.
+Missing playlist tracks block queueing the whole playlist; editing can remove or
+replace those references. Missing session tracks are removed with a notice.
+Logs may include local paths and filenames; inspect them before sharing.
+
+## Command and event ordering
+
+The controller serializes commands and audio events through one promise chain.
+A failed command is reported without poisoning later commands.
+
+Every load/stop increments `playbackId`. Audio events from older generations are
+ignored. Audio listeners are detached before an old element is paused/replaced.
+Together, these prevent late `ended`, `pause` or error events from advancing or
+changing a newer track. Playback intent is separate from acknowledged engine
+status, so rapid play/pause commands remain meaningful during loading.
+
+Progress is delivered in a small IPC patch rather than retransmitting the entire
+library twice per second. Queue/settings changes publish a complete snapshot.
+Track search results are memoized; library rendering is paged.
+
+The audio element reports progress approximately every 500 ms. Session position
+is checkpointed about every 15 seconds and saved during queue changes and clean
+shutdown. A crash can lose the last checkpoint interval.
+
+Seek and volume controls update locally before awaiting IPC; otherwise React
+can restore a stale controlled value between native input/change events.
+Media responses explicitly implement 206/416 byte-range semantics. Forwarding
+Electron file-fetch responses verbatim is insufficient for reliable seeking.
+
+## Security boundaries
+
+- Renderers are sandboxed, context-isolated and have no Node integration.
+- Only known UI windows can call state/command handlers; only the audio window
+  can report audio events.
+- Commands and audio events are validated at the main-process boundary.
+- The preload exposes commands, not arbitrary IPC channels or filesystem access.
+- Media URLs contain IDs, not user-supplied absolute paths.
+- Resolved media paths are checked lexically and via real paths for containment.
+- Scanning does not follow symbolic-link directories.
+- External navigation, popups, webviews and permission requests are denied.
+- Production CSP disallows remote scripts/media and inline scripts. Development
+  permits Vite's inline refresh bootstrap and local websocket connection.
+
+This is not a guarantee against concurrent external modification of a selected
+library. Keep your library in a trusted, user-controlled directory.
+
+## Adding a feature
+
+1. Add the discriminated command/schema and types in shared contracts.
+2. Implement the transition in the existing domain module.
+3. Connect it in `Controller.execute`; persist authoritative state as appropriate.
+4. Add a UI control that dispatches the command, not a second implementation.
+5. If useful, add a shortcut action pointing to that same command.
+6. Add focused unit tests for transitions and edge cases. Extend desktop coverage
+   only when renderer/audio/OS integration is part of the behavior.
+
+No background server, network service or plugin framework is required. Potential
+future work includes metadata caching, scan workers, folder watching, album art,
+and richer recommendation strategies. Measure before introducing these layers.
+
+## Dependency maintenance
+
+Commit `package-lock.json`; use `npm ci` in CI. The `tar` and modern `minimatch`
+overrides select patched build-tool transitive dependencies. They are exercised
+by the Windows packaging check; revisit/remove them when electron-builder's
+dependency ranges include patched releases. Never apply forced audit downgrades
+without verifying packaging and the affected dependency APIs.
