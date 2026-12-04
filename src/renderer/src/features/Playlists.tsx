@@ -190,12 +190,13 @@ export function Playlists() {
             <div className="playlist-actions">
               <button
                 className="button secondary"
+                aria-label={`Add ${playlist.name} to queue`}
                 disabled={!playlist.tracks.length}
                 onClick={() =>
                   void run({ type: 'appendPlaylist', playlistId: playlist.id })
                 }
               >
-                <Plus size={14} /> Queue all
+                <Plus size={14} /> Add to queue
               </button>
               <IconButton
                 label={`Edit ${playlist.name}`}
