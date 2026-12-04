@@ -21,7 +21,7 @@ Quick-search React popup
           v
 Electron main process
   Controller -> PlaybackQueue
-             -> Library -> Music + playlist JSON
+             -> Library -> Music + playlist JSON + display metadata overrides
              -> ShortcutManager
              -> Settings + per-library session JSON
              -> Logger
@@ -80,7 +80,11 @@ be added behind `Library` if measured collection sizes justify it.
 - Playlist song references are relative paths, preserving portability.
 - Images selected through the app are copied to `Playlists/artwork`.
 - Queue snapshots are keyed by a hash of the chosen library root.
-- Settings, playlist and session schemas have explicit versions. Future changes
+- Display title/artist overrides use the same library-root key in a separate
+  `track-metadata` user-data subdirectory. `Library` validates them during scans
+  and saves edits atomically before publishing updated tracks. Editing display
+  metadata never rewrites audio tags, paths or track IDs, or reloads playback.
+- Settings, playlist, metadata and session schemas have explicit versions. Future changes
   must add migrations rather than silently dropping fields or resetting data.
 
 Quick-search append commands explicitly request end placement, after all existing
@@ -90,6 +94,8 @@ reorder songs already added through quick search.
 
 Malformed settings stop startup with an error showing the storage path.
 Malformed playlists are skipped with visible notices and left untouched.
+Malformed display metadata blocks loading/rescanning that library with a visible
+error, preserving the original file and any previously loaded library state.
 Missing playlist tracks block queueing the whole playlist; editing can remove or
 replace those references. Missing session tracks are removed with a notice.
 Logs may include local paths and filenames; inspect them before sharing.

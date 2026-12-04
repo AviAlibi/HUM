@@ -37,6 +37,13 @@ describe('shared boundaries', () => {
       { type: 'seek', position: Infinity },
       { type: 'removeEntry', entryId: 'not-an-id' },
       { type: 'append', trackId: 'song', placement: 'next' },
+      { type: 'updateTrackDetails', trackId: 'song', title: '  ', artist: '' },
+      {
+        type: 'updateTrackDetails',
+        trackId: 'song',
+        title: 'Song',
+        artist: 'a'.repeat(201),
+      },
     ])
       expect(commandSchema.safeParse(input).success).toBe(false);
   });

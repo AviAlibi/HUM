@@ -27,6 +27,7 @@ import { mediaResponse } from './media';
 import { resizeWindow } from './window-resize';
 
 const here = dirname(fileURLToPath(import.meta.url));
+const iconPath = join(here, '..', '..', 'resources', 'hum.png');
 if (process.env['CADENCE_DATA_DIR'])
   app.setPath('userData', process.env['CADENCE_DATA_DIR']);
 protocol.registerSchemesAsPrivileged([
@@ -65,7 +66,7 @@ function makeWindow(
 ): BrowserWindow {
   const floating = role === 'widget' || role === 'search';
   const win = new BrowserWindow({
-    title: `Cadence - ${role}`,
+    title: `hum - ${role}`,
     width: role === 'library' ? 1140 : role === 'search' ? 620 : 390,
     height: role === 'library' ? 780 : role === 'search' ? 430 : 176,
     minWidth: role === 'library' ? 850 : 300,
@@ -74,7 +75,8 @@ function makeWindow(
     resizable: role === 'library',
     maximizable: role === 'library',
     show: false,
-    backgroundColor: '#11131a',
+    backgroundColor: '#161513',
+    icon: iconPath,
     alwaysOnTop: floating,
     skipTaskbar: floating || role === 'audio',
     autoHideMenuBar: true,
@@ -95,7 +97,7 @@ function makeWindow(
   win.webContents.on('render-process-gone', (_event, details) => {
     controller.report(
       new Error(
-        `${role} renderer stopped (${details.reason}). Restart Cadence to recover.`,
+        `${role} renderer stopped (${details.reason}). Restart hum to recover.`,
       ),
     );
   });
@@ -348,14 +350,16 @@ async function start(): Promise<void> {
   libraryWindow.once('ready-to-show', showLibrary);
   searchWindow.on('blur', () => searchWindow?.hide());
 
-  const icon = nativeImage.createFromDataURL(
-    'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAAIElEQVQ4T2Nk+P//PwMlgImBQjBqABMDhqMGjBoAAwMAAK0fL+G9Wl7AAAAAAElFTkSuQmCC',
+  const icon = nativeImage.createFromPath(
+    join(here, '..', '..', 'resources', 'hum-tray.png'),
   );
+  if (icon.isEmpty())
+    throw new Error('The hum application icon could not be loaded.');
   tray = new Tray(icon);
-  tray.setToolTip('Cadence - local music player');
+  tray.setToolTip('hum');
   tray.setContextMenu(
     Menu.buildFromTemplate([
-      { label: 'Open Cadence', click: showLibrary },
+      { label: 'Open hum', click: showLibrary },
       {
         label: 'Show / hide widget',
         click: () => observe(controller.dispatch({ type: 'toggleWidget' })),
@@ -371,7 +375,7 @@ async function start(): Promise<void> {
         click: () => observe(controller.dispatch({ type: 'skip' })),
       },
       { type: 'separator' },
-      { label: 'Quit Cadence', click: () => app.quit() },
+      { label: 'Quit', click: () => app.quit() },
     ]),
   );
   tray.on('double-click', showLibrary);
@@ -390,7 +394,7 @@ if (!app.requestSingleInstanceLock()) {
     .then(start)
     .catch((error: unknown) => {
       dialog.showErrorBox(
-        'Cadence could not start',
+        'hum could not start',
         `${errorMessage(error)}\n\nSettings and logs: ${app.getPath('userData')}`,
       );
       quitting = true;
@@ -420,7 +424,7 @@ app.on('before-quit', (event) => {
         showLibrary();
         dialog.showErrorBox(
           'Could not save your session',
-          `Cadence is still open. Resolve the storage error and try quitting again.\n\n${errorMessage(error)}`,
+          `hum is still open. Resolve the storage error and try quitting again.\n\n${errorMessage(error)}`,
         );
       }),
   );
