@@ -19,7 +19,14 @@ import {
 } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { parseFile } from 'music-metadata';
-import { playlistSchema, type Playlist, type Track } from '../shared/contracts';
+import {
+  playlistSchema,
+  trackDetailsSchema,
+  trackMetadataSchema,
+  type Playlist,
+  type Track,
+  type TrackMetadata,
+} from '../shared/contracts';
 import { readJson, writeJson, errorMessage } from './storage';
 
 export const musicExtensions = new Set([
@@ -57,10 +64,12 @@ export class Library {
   tracks: Track[] = [];
   playlists: Playlist[] = [];
   private playlistFiles = new Map<string, string>();
+  private metadata: TrackMetadata = { version: 1, tracks: {} };
 
   constructor(
     readonly root: string,
     private warn: (message: string) => void,
+    private metadataFile: string,
   ) {}
 
   get musicDirectory(): string {
@@ -79,6 +88,10 @@ export class Library {
   }
 
   async scan(): Promise<void> {
+    const metadata: TrackMetadata = (await readJson(
+      this.metadataFile,
+      trackMetadataSchema,
+    )) ?? { version: 1, tracks: {} };
     const tracks: Track[] = [];
     const walk = async (directory: string): Promise<void> => {
       for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -110,19 +123,45 @@ export class Library {
             `Could not read metadata for ${relativePath}: ${errorMessage(error)}`,
           );
         }
+        const id = createHash('sha256').update(relativePath).digest('hex');
+        const details = metadata.tracks[id];
         tracks.push({
-          id: createHash('sha256').update(relativePath).digest('hex'),
+          id,
           relativePath,
-          title,
-          artist,
+          title: details?.title ?? title,
+          artist: details ? details.artist || 'Unknown artist' : artist,
           album,
           duration,
         });
       }
     };
     await walk(this.musicDirectory);
+    this.metadata = metadata;
     this.tracks = tracks.sort((a, b) => a.title.localeCompare(b.title));
     await this.readPlaylists();
+  }
+
+  async updateTrackDetails(
+    trackId: string,
+    input: { title: string; artist: string },
+  ): Promise<void> {
+    if (!this.tracks.some((track) => track.id === trackId))
+      throw new Error('Song not found. Rescan your library.');
+    const details = trackDetailsSchema.parse(input);
+    const metadata: TrackMetadata = {
+      version: 1,
+      tracks: { ...this.metadata.tracks, [trackId]: details },
+    };
+    // Keep IDs and audio files unchanged so playlists, queues and playback remain valid.
+    await writeJson(this.metadataFile, metadata);
+    this.metadata = metadata;
+    this.tracks = this.tracks
+      .map((track) =>
+        track.id === trackId
+          ? { ...track, ...details, artist: details.artist || 'Unknown artist' }
+          : track,
+      )
+      .sort((a, b) => a.title.localeCompare(b.title));
   }
 
   private validatePlaylist(playlist: Playlist): void {

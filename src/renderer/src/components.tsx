@@ -4,14 +4,18 @@ import {
   useState,
   type ButtonHTMLAttributes,
   type ReactNode,
+  type CSSProperties,
 } from 'react';
 import {
   ArrowDown,
+  AlertCircle,
   ArrowUp,
   Check,
   ListMusic,
+  Info,
   Music2,
   Pause,
+  Pencil,
   Play,
   Plus,
   Search,
@@ -90,6 +94,7 @@ export function Notices({ compact = false }: { compact?: boolean }) {
     <div className="notices" aria-live="polite">
       {error && (
         <div className="notice error" role="alert">
+          <AlertCircle size={16} className="notice-icon" aria-hidden="true" />
           <span>{error}</span>
           <IconButton label="Dismiss error" onClick={clearError}>
             <X size={14} />
@@ -102,6 +107,11 @@ export function Notices({ compact = false }: { compact?: boolean }) {
           className={`notice ${notice.level}`}
           role={notice.level === 'error' ? 'alert' : 'status'}
         >
+          {notice.level === 'error' ? (
+            <AlertCircle size={16} className="notice-icon" aria-hidden="true" />
+          ) : (
+            <Info size={16} className="notice-icon" aria-hidden="true" />
+          )}
           <span>{notice.message}</span>
           <IconButton
             label="Dismiss notification"
@@ -135,6 +145,9 @@ function RangeControl({
   useEffect(() => {
     if (!dragging) setDraft(value);
   }, [value, dragging]);
+  const trackStyle: CSSProperties & { '--range-progress': string } = {
+    '--range-progress': `${max > 0 ? Math.max(0, Math.min(draft / max, 1)) * 100 : 0}%`,
+  };
   return (
     <input
       aria-label={label}
@@ -144,6 +157,7 @@ function RangeControl({
       step={step}
       value={Math.min(draft, max)}
       disabled={disabled}
+      style={trackStyle}
       onPointerDown={(event) => {
         event.currentTarget.setPointerCapture(event.pointerId);
         setDragging(true);
@@ -240,7 +254,7 @@ export function QueuePanel({ widget = false }: { widget?: boolean }) {
       </div>
       {!widget && current && (
         <div className="queue-current">
-          <span className="eyebrow">NOW PLAYING</span>
+          <span className="eyebrow">Now playing</span>
           <strong>{current.title}</strong>
           <span className="muted">{current.artist}</span>
           <button
@@ -253,10 +267,7 @@ export function QueuePanel({ widget = false }: { widget?: boolean }) {
       )}
       <div className="queue-items">
         {!state.upcoming.length && (
-          <EmptyState
-            title="Make room for a little music"
-            icon={<ListMusic size={27} />}
-          >
+          <EmptyState title="No queued songs" icon={<ListMusic size={27} />}>
             <p>Add songs from your library or quick search.</p>
           </EmptyState>
         )}
@@ -330,46 +341,147 @@ export function QueuePanel({ widget = false }: { widget?: boolean }) {
         >
           <Plus size={14} /> Add song
         </button>
+        {!widget && (
+          <button
+            className="text-button"
+            onClick={() => void run({ type: 'toggleWidget' })}
+          >
+            Show / hide widget
+          </button>
+        )}
       </div>
     </section>
   );
 }
 
+function TrackEditor({ track, onClose }: { track: Track; onClose(): void }) {
+  const { run, error, clearError } = usePlayer();
+  const [title, setTitle] = useState(track.title);
+  const [artist, setArtist] = useState(
+    track.artist === 'Unknown artist' ? '' : track.artist,
+  );
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return (
+    <Modal title="Edit song" onClose={onClose}>
+      <form
+        onSubmit={(event) => {
+          event.preventDefault();
+          clearError();
+          setFailed(false);
+          setSaving(true);
+          void run({
+            type: 'updateTrackDetails',
+            trackId: track.id,
+            title,
+            artist,
+          }).then((success) => {
+            setSaving(false);
+            if (success) onClose();
+            else setFailed(true);
+          });
+        }}
+      >
+        <label className="field">
+          Title
+          <input
+            autoFocus
+            required
+            maxLength={200}
+            value={title}
+            onChange={(event) => setTitle(event.target.value)}
+          />
+        </label>
+        <label className="field">
+          Artist
+          <input
+            maxLength={200}
+            value={artist}
+            onChange={(event) => setArtist(event.target.value)}
+            placeholder="Artist name"
+          />
+        </label>
+        <p className="hint">
+          Changes apply in hum. Audio files are not modified.
+        </p>
+        {failed && (
+          <p className="form-error" role="alert">
+            {error || 'Could not save song details.'}
+          </p>
+        )}
+        <div className="form-footer">
+          <button type="button" className="button secondary" onClick={onClose}>
+            Cancel
+          </button>
+          <button className="button primary" disabled={!title.trim() || saving}>
+            {saving ? 'Saving...' : 'Save changes'}
+          </button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
 export function TrackList({ tracks }: { tracks: Track[] }) {
   const { state, run } = usePlayer();
+  const [editing, setEditing] = useState<Track | null>(null);
   return (
-    <div className="track-list" role="list" aria-label="Songs">
-      {tracks.map((track, index) => (
-        <div
-          className={`track-row ${state?.current?.trackId === track.id ? 'active' : ''}`}
-          role="listitem"
-          key={track.id}
-        >
-          <span className="track-index">{index + 1}</span>
-          <SongArt track={track} small />
-          <div className="track-copy">
-            <strong>{track.title}</strong>
-            <span>{track.artist}</span>
+    <>
+      <div className="track-list" role="list" aria-label="Songs">
+        {tracks.map((track, index) => (
+          <div
+            className={`track-row ${state?.current?.trackId === track.id ? 'active' : ''}`}
+            role="listitem"
+            aria-current={
+              state?.current?.trackId === track.id ? 'true' : undefined
+            }
+            key={track.id}
+          >
+            <span className="track-index">
+              {state?.current?.trackId === track.id ? (
+                <Play
+                  size={12}
+                  fill="currentColor"
+                  aria-label="Current track"
+                />
+              ) : (
+                index + 1
+              )}
+            </span>
+            <SongArt track={track} small />
+            <div className="track-copy">
+              <strong>{track.title}</strong>
+              <span>{track.artist}</span>
+            </div>
+            <span className="track-album muted">
+              {track.album || 'No album'}
+            </span>
+            <span className="track-duration">{formatTime(track.duration)}</span>
+            <IconButton
+              label={`Play ${track.title}`}
+              onClick={() => void run({ type: 'playNow', trackId: track.id })}
+            >
+              <Play size={16} />
+            </IconButton>
+            <IconButton
+              label={`Queue ${track.title}`}
+              onClick={() => void run({ type: 'append', trackId: track.id })}
+            >
+              <Plus size={17} />
+            </IconButton>
+            <IconButton
+              label={`Edit ${track.title}`}
+              onClick={() => setEditing(track)}
+            >
+              <Pencil size={15} />
+            </IconButton>
           </div>
-          <span className="track-album muted">
-            {track.album || 'Local collection'}
-          </span>
-          <span className="track-duration">{formatTime(track.duration)}</span>
-          <IconButton
-            label={`Play ${track.title}`}
-            onClick={() => void run({ type: 'playNow', trackId: track.id })}
-          >
-            <Play size={16} />
-          </IconButton>
-          <IconButton
-            label={`Queue ${track.title}`}
-            onClick={() => void run({ type: 'append', trackId: track.id })}
-          >
-            <Plus size={17} />
-          </IconButton>
-        </div>
-      ))}
-    </div>
+        ))}
+      </div>
+      {editing && (
+        <TrackEditor track={editing} onClose={() => setEditing(null)} />
+      )}
+    </>
   );
 }
 

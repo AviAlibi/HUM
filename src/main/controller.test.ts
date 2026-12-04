@@ -45,6 +45,39 @@ afterEach(async () => {
 const trackId = (index: number) => controller.state.tracks[index]!.id;
 
 describe('player commands and audio coordination', () => {
+  it('updates song details without interrupting playback and scopes them to the selected library', async () => {
+    const id = trackId(0);
+    await controller.dispatch({ type: 'playNow', trackId: id });
+    const generation = controller.state.playbackId;
+    const current = controller.queue.current;
+    const instructionCount = instructions.length;
+    await controller.dispatch({
+      type: 'updateTrackDetails',
+      trackId: id,
+      title: 'Edited title',
+      artist: 'Artist',
+    });
+    expect(controller.queue.current).toEqual(current);
+    expect(controller.state.playbackId).toBe(generation);
+    expect(instructions).toHaveLength(instructionCount);
+    await controller.dispatch({ type: 'rescan' });
+    expect(
+      controller.state.tracks.find((track) => track.id === id)?.title,
+    ).toBe('Edited title');
+    const other = join(temporary, 'other-library');
+    await makeMusic(other);
+    ports.chooseDirectory = async () => other;
+    await controller.dispatch({ type: 'chooseRoot' });
+    expect(
+      controller.state.tracks.find((track) => track.id === id)?.title,
+    ).toBe('Alpha');
+    ports.chooseDirectory = async () => root;
+    await controller.dispatch({ type: 'chooseRoot' });
+    expect(
+      controller.state.tracks.find((track) => track.id === id)?.artist,
+    ).toBe('Artist');
+  });
+
   it('routes explicit tail additions after suggestions without interrupting playback', async () => {
     await controller.dispatch({ type: 'playNow', trackId: trackId(0) });
     await controller.dispatch({ type: 'rerollNext' });

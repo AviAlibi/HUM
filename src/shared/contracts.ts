@@ -56,6 +56,15 @@ export const trackSchema = z.object({
   duration: z.number().nonnegative(),
 });
 export type Track = z.infer<typeof trackSchema>;
+export const trackDetailsSchema = z.object({
+  title: z.string().trim().min(1).max(200),
+  artist: z.string().trim().max(200),
+});
+export const trackMetadataSchema = z.object({
+  version: z.literal(1),
+  tracks: z.record(z.string().regex(/^[a-f0-9]{64}$/), trackDetailsSchema),
+});
+export type TrackMetadata = z.infer<typeof trackMetadataSchema>;
 export const playlistSchema = z.object({
   version: z.literal(1),
   id: z.uuid(),
@@ -104,6 +113,10 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('chooseRoot') }),
   z.object({ type: z.literal('rescan') }),
   z.object({ type: z.literal('importMusic') }),
+  trackDetailsSchema.extend({
+    type: z.literal('updateTrackDetails'),
+    trackId: z.string(),
+  }),
   z.object({
     type: z.literal('append'),
     trackId: z.string(),
