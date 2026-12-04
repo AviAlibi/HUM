@@ -5,7 +5,6 @@ export const shortcutActions = [
   'skip',
   'removeCurrent',
   'removeNext',
-  'rerollNext',
   'clearQueue',
   'toggleWidget',
   'openSearch',
@@ -16,7 +15,6 @@ export const shortcutLabels: Record<ShortcutAction, string> = {
   skip: 'Skip current song',
   removeCurrent: 'Remove current song',
   removeNext: 'Remove next song',
-  rerollNext: 'Reroll next suggestion',
   clearQueue: 'Clear upcoming queue',
   toggleWidget: 'Show / hide widget',
   openSearch: 'Quick song search',
@@ -26,7 +24,6 @@ export const defaultShortcuts: Record<ShortcutAction, string> = {
   skip: 'CommandOrControl+Alt+Right',
   removeCurrent: '',
   removeNext: '',
-  rerollNext: 'CommandOrControl+Alt+R',
   clearQueue: '',
   toggleWidget: 'CommandOrControl+Alt+W',
   openSearch: 'CommandOrControl+Alt+K',
@@ -35,11 +32,24 @@ export const shortcutsSchema = z.record(
   z.enum(shortcutActions),
   z.string().max(100),
 );
+const storedShortcutsSchema = z.preprocess((value) => {
+  if (
+    value &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    'rerollNext' in value
+  ) {
+    return Object.fromEntries(
+      Object.entries(value).filter(([key]) => key !== 'rerollNext'),
+    );
+  }
+  return value;
+}, shortcutsSchema);
 export const settingsSchema = z.object({
   version: z.literal(1).default(1),
   libraryRoot: z.string().nullable().default(null),
   volume: z.number().min(0).max(1).default(0.7),
-  shortcuts: shortcutsSchema.default(defaultShortcuts),
+  shortcuts: storedShortcutsSchema.default(defaultShortcuts),
   widgetPosition: z
     .object({ x: z.number(), y: z.number() })
     .nullable()
@@ -133,7 +143,6 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('skip') }),
   z.object({ type: z.literal('removeCurrent') }),
   z.object({ type: z.literal('removeNext') }),
-  z.object({ type: z.literal('rerollNext') }),
   z.object({ type: z.literal('clearQueue') }),
   z.object({ type: z.literal('seek'), position: z.number().nonnegative() }),
   z.object({ type: z.literal('volume'), volume: z.number().min(0).max(1) }),
