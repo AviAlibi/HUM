@@ -1,6 +1,6 @@
 {
   "name": "local-music-player",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "hum - Your music. Your space. A personal, local music player.",
   "main": "./out/main/index.js",
   "author": "AviAlibi",
