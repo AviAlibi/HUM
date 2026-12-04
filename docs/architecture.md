@@ -52,7 +52,7 @@ System reduced-motion preferences skip the animation.
 | `src/shared/contracts.ts`         | Zod schemas, IPC types, commands, shortcuts and search            |
 | `src/main/index.ts`               | Electron lifecycle, windows, dialogs, tray and IPC authorization  |
 | `src/main/controller.ts`          | Serialized commands, playback intent and persistence coordination |
-| `src/main/queue.ts`               | Queue transitions, entry identities and suggestion rules          |
+| `src/main/queue.ts`               | Queue transitions and entry identities                            |
 | `src/main/library.ts`             | Directory layout, metadata scanning, imports and playlists        |
 | `src/main/media.ts`               | Bounded streaming with HTTP byte-range semantics                  |
 | `src/main/storage.ts`             | Validated JSON reads and atomic writes                            |
@@ -87,10 +87,22 @@ be added behind `Library` if measured collection sizes justify it.
 - Settings, playlist, metadata and session schemas have explicit versions. Future changes
   must add migrations rather than silently dropping fields or resetting data.
 
-Quick-search append commands explicitly request end placement, after all existing
-entries including suggestions. Library/playlist additions retain their
-before-suggestion priority. Rerolls replace suggestions in place so they do not
-reorder songs already added through quick search.
+Quick-search append commands explicitly request end placement after all existing
+entries. Reroll commands, bindings and random generation have been removed.
+Settings reads discard only the obsolete `rerollNext` binding. The persisted
+`suggestion` entry source and old append-placement behavior remain readable for
+compatibility with previously saved queues; no new suggestions are generated.
+
+The main window uses Electron's hidden title bar and native title-bar overlay,
+not custom IPC implementations of minimize/maximize/close. This retains native
+Windows accessibility and Snap Layout behavior. The renderer reserves the
+overlay height and draws a single draggable branded header. The widget and
+quick-search window retain their existing frameless behavior.
+
+UI queue-clear buttons show a confirmation modal before dispatching `clearQueue`;
+the optional global clear shortcut stays direct. Rescan shows a non-dismissible
+progress modal while its existing serialized command is pending; errors remain
+visible through the ordinary notification path after it closes.
 
 Malformed settings stop startup with an error showing the storage path.
 Malformed playlists are skipped with visible notices and left untouched.

@@ -1,5 +1,6 @@
 import {
   useEffect,
+  useId,
   useRef,
   useState,
   type ButtonHTMLAttributes,
@@ -16,10 +17,10 @@ import {
   Music2,
   Pause,
   Pencil,
+  PictureInPicture2,
   Play,
   Plus,
   Search,
-  Shuffle,
   SkipForward,
   Trash2,
   Volume2,
@@ -230,127 +231,167 @@ export function PlaybackControls({ compact = false }: { compact?: boolean }) {
 }
 
 export function QueuePanel({ widget = false }: { widget?: boolean }) {
-  const { state, run } = usePlayer();
+  const { state, run, error, clearError } = usePlayer();
+  const [confirmClear, setConfirmClear] = useState(false);
+  const [clearing, setClearing] = useState(false);
+  const [clearFailed, setClearFailed] = useState(false);
   if (!state) return null;
   const byId = new Map(state.tracks.map((track) => [track.id, track]));
   const current = state.current ? byId.get(state.current.trackId) : undefined;
   return (
-    <section
-      className={`queue-panel ${widget ? 'widget-queue' : ''}`}
-      aria-label="Playback queue"
-    >
-      <div className="section-heading">
-        <h2>
-          <ListMusic size={17} /> Up next{' '}
-          <span className="count">{state.upcoming.length}</span>
-        </h2>
-        <IconButton
-          label="Clear upcoming queue"
-          disabled={!state.upcoming.length}
-          onClick={() => void run({ type: 'clearQueue' })}
-        >
-          <Trash2 size={15} />
-        </IconButton>
-      </div>
-      {!widget && current && (
-        <div className="queue-current">
-          <span className="eyebrow">Now playing</span>
-          <strong>{current.title}</strong>
-          <span className="muted">{current.artist}</span>
-          <button
-            className="text-button"
-            onClick={() => void run({ type: 'removeCurrent' })}
-          >
-            Remove current & skip
-          </button>
-        </div>
-      )}
-      <div className="queue-items">
-        {!state.upcoming.length && (
-          <EmptyState title="No queued songs" icon={<ListMusic size={27} />}>
-            <p>Add songs from your library or quick search.</p>
-          </EmptyState>
-        )}
-        {state.upcoming.map((entry, index) => {
-          const track = byId.get(entry.trackId);
-          return (
-            <div
-              className="queue-item"
-              key={entry.id}
-              data-testid="queue-entry"
+    <>
+      <section
+        className={`queue-panel ${widget ? 'widget-queue' : ''}`}
+        aria-label="Playback queue"
+      >
+        <div className="section-heading">
+          <h2>
+            <ListMusic size={17} /> Up next{' '}
+            <span className="count">{state.upcoming.length}</span>
+          </h2>
+          <div className="queue-header-actions">
+            {!widget && (
+              <IconButton
+                label="Show / hide widget"
+                onClick={() => void run({ type: 'toggleWidget' })}
+              >
+                <PictureInPicture2 size={16} />
+              </IconButton>
+            )}
+            <IconButton
+              label="Clear upcoming queue"
+              disabled={!state.upcoming.length}
+              onClick={() => {
+                setClearFailed(false);
+                setConfirmClear(true);
+              }}
             >
-              <span className="queue-number">{index + 1}</span>
-              <div className="track-copy">
-                <strong>{track?.title ?? 'Missing song'}</strong>
-                <span>
-                  {track?.artist ?? 'Rescan your library'}
-                  {entry.source === 'suggestion' && <em>Suggested</em>}
-                </span>
-              </div>
-              <div className="queue-actions">
-                <IconButton
-                  label={`Move ${track?.title ?? 'song'} up`}
-                  disabled={index === 0}
-                  onClick={() =>
-                    void run({
-                      type: 'moveEntry',
-                      entryId: entry.id,
-                      direction: 'up',
-                    })
-                  }
-                >
-                  <ArrowUp size={13} />
-                </IconButton>
-                <IconButton
-                  label={`Move ${track?.title ?? 'song'} down`}
-                  disabled={index === state.upcoming.length - 1}
-                  onClick={() =>
-                    void run({
-                      type: 'moveEntry',
-                      entryId: entry.id,
-                      direction: 'down',
-                    })
-                  }
-                >
-                  <ArrowDown size={13} />
-                </IconButton>
-                <IconButton
-                  label={`Remove ${track?.title ?? 'song'} from queue`}
-                  onClick={() =>
-                    void run({ type: 'removeEntry', entryId: entry.id })
-                  }
-                >
-                  <X size={14} />
-                </IconButton>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-      <div className="queue-footer">
-        <button
-          className="button secondary"
-          disabled={!state.tracks.length}
-          onClick={() => void run({ type: 'rerollNext' })}
-        >
-          <Shuffle size={14} /> Reroll suggestion
-        </button>
-        <button
-          className="text-button"
-          onClick={() => void run({ type: 'openSearch' })}
-        >
-          <Plus size={14} /> Add song
-        </button>
-        {!widget && (
-          <button
-            className="text-button"
-            onClick={() => void run({ type: 'toggleWidget' })}
-          >
-            Show / hide widget
-          </button>
+              <Trash2 size={15} />
+            </IconButton>
+          </div>
+        </div>
+        {!widget && current && (
+          <div className="queue-current">
+            <span className="eyebrow">Now playing</span>
+            <strong>{current.title}</strong>
+            <span className="muted">{current.artist}</span>
+            <button
+              className="text-button"
+              onClick={() => void run({ type: 'removeCurrent' })}
+            >
+              Remove current & skip
+            </button>
+          </div>
         )}
-      </div>
-    </section>
+        <div className="queue-items">
+          {!state.upcoming.length && (
+            <EmptyState title="No queued songs" icon={<ListMusic size={27} />}>
+              <p>Add songs from your library or quick search.</p>
+            </EmptyState>
+          )}
+          {state.upcoming.map((entry, index) => {
+            const track = byId.get(entry.trackId);
+            return (
+              <div
+                className="queue-item"
+                key={entry.id}
+                data-testid="queue-entry"
+              >
+                <span className="queue-number">{index + 1}</span>
+                <div className="track-copy">
+                  <strong>{track?.title ?? 'Missing song'}</strong>
+                  <span>{track?.artist ?? 'Rescan your library'}</span>
+                </div>
+                <div className="queue-actions">
+                  <IconButton
+                    label={`Move ${track?.title ?? 'song'} up`}
+                    disabled={index === 0}
+                    onClick={() =>
+                      void run({
+                        type: 'moveEntry',
+                        entryId: entry.id,
+                        direction: 'up',
+                      })
+                    }
+                  >
+                    <ArrowUp size={13} />
+                  </IconButton>
+                  <IconButton
+                    label={`Move ${track?.title ?? 'song'} down`}
+                    disabled={index === state.upcoming.length - 1}
+                    onClick={() =>
+                      void run({
+                        type: 'moveEntry',
+                        entryId: entry.id,
+                        direction: 'down',
+                      })
+                    }
+                  >
+                    <ArrowDown size={13} />
+                  </IconButton>
+                  <IconButton
+                    label={`Remove ${track?.title ?? 'song'} from queue`}
+                    onClick={() =>
+                      void run({ type: 'removeEntry', entryId: entry.id })
+                    }
+                  >
+                    <X size={14} />
+                  </IconButton>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        {widget && (
+          <div className="queue-footer">
+            <button
+              className="text-button"
+              onClick={() => void run({ type: 'openSearch' })}
+            >
+              <Plus size={14} /> Add song
+            </button>
+          </div>
+        )}
+      </section>
+      {confirmClear && (
+        <Modal title="Clear queue?" onClose={() => setConfirmClear(false)}>
+          <p>
+            Remove all songs from Up next? The current song will keep playing.
+          </p>
+          {clearFailed && (
+            <p className="form-error" role="alert">
+              {error || 'Could not clear the queue.'}
+            </p>
+          )}
+          <div className="form-footer">
+            <button
+              className="button secondary"
+              disabled={clearing}
+              onClick={() => setConfirmClear(false)}
+              autoFocus
+            >
+              Cancel
+            </button>
+            <button
+              className="button danger"
+              disabled={clearing}
+              onClick={() => {
+                clearError();
+                setClearFailed(false);
+                setClearing(true);
+                void run({ type: 'clearQueue' }).then((success) => {
+                  setClearing(false);
+                  if (success) setConfirmClear(false);
+                  else setClearFailed(true);
+                });
+              }}
+            >
+              {clearing ? 'Clearing...' : 'Clear queue'}
+            </button>
+          </div>
+        </Modal>
+      )}
+    </>
   );
 }
 
@@ -522,9 +563,10 @@ export function Modal({
 }: {
   title: string;
   children: ReactNode;
-  onClose(): void;
+  onClose?: () => void;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
   useEffect(() => {
     const element = ref.current;
     element?.showModal();
@@ -536,16 +578,19 @@ export function Modal({
     <dialog
       ref={ref}
       className="modal"
+      aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
-        onClose();
+        onClose?.();
       }}
     >
       <div className="section-heading">
-        <h2>{title}</h2>
-        <IconButton label="Close dialog" onClick={onClose}>
-          <X size={19} />
-        </IconButton>
+        <h2 id={titleId}>{title}</h2>
+        {onClose && (
+          <IconButton label="Close dialog" onClick={onClose}>
+            <X size={19} />
+          </IconButton>
+        )}
       </div>
       {children}
     </dialog>

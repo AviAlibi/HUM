@@ -72,6 +72,16 @@ function makeWindow(
     minWidth: role === 'library' ? 850 : 300,
     minHeight: role === 'library' ? 620 : 100,
     frame: !floating,
+    titleBarStyle: role === 'library' ? 'hidden' : 'default',
+    ...(role === 'library'
+      ? {
+          titleBarOverlay: {
+            color: '#1c1b18',
+            symbolColor: '#f1e8d9',
+            height: 52,
+          },
+        }
+      : {}),
     resizable: role === 'library',
     maximizable: role === 'library',
     show: false,
