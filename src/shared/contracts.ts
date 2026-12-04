@@ -104,7 +104,11 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('chooseRoot') }),
   z.object({ type: z.literal('rescan') }),
   z.object({ type: z.literal('importMusic') }),
-  z.object({ type: z.literal('append'), trackId: z.string() }),
+  z.object({
+    type: z.literal('append'),
+    trackId: z.string(),
+    placement: z.enum(['beforeSuggestion', 'end']).optional(),
+  }),
   z.object({ type: z.literal('playNow'), trackId: z.string() }),
   z.object({ type: z.literal('removeEntry'), entryId: z.uuid() }),
   z.object({

@@ -36,6 +36,7 @@ describe('shared boundaries', () => {
       { type: 'seek', position: -1 },
       { type: 'seek', position: Infinity },
       { type: 'removeEntry', entryId: 'not-an-id' },
+      { type: 'append', trackId: 'song', placement: 'next' },
     ])
       expect(commandSchema.safeParse(input).success).toBe(false);
   });
