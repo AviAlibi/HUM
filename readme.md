@@ -78,13 +78,20 @@ Press the quick-search shortcut again while the popup is focused to hide it.
 
 ### Queue rules
 
+- Toggle **Loop queue** beside **Up next** in the main view or expanded widget
+  to cycle the current and upcoming songs continuously. Completed and skipped
+  entries move to the tail; removing an entry discards it. Loop mode is saved
+  separately for each library and restored with playback paused.
+- Use **Add to queue** on a playlist card to append its entire contents in
+  playlist order, without replacing the queue or interrupting playback.
 - Appending does not interrupt playback or start it automatically.
 - Quick-search additions go to the very end, after all existing queued songs.
   Enter or clicking a result appends; Shift+Enter still plays now.
-- Clear queue removes upcoming entries, not the current song. The trash buttons
-  in the main view and expanded widget require confirmation; Cancel/Escape leave
-  the queue untouched. An explicitly configured clear-queue global shortcut
-  retains its direct-action behavior.
+- Clear queue removes upcoming entries and turns looping off, leaving the current
+  song playing. The trash buttons in the main view and expanded widget require
+  confirmation; Cancel/Escape leave the queue and loop mode untouched. An
+  explicitly configured clear-queue global shortcut retains its direct-action
+  behavior.
 - Remove current skips forward. With no remaining entries, playback stops.
 - **Removing a queue entry or playlist never deletes a music file.**
 
@@ -138,7 +145,10 @@ See [architecture](docs/architecture.md), [playlist format](docs/playlists.md) a
 The warm, dark-only palette lives in
 [`theme.css`](src/renderer/src/theme.css); shared controls use those semantic
 tokens in [`styles.css`](src/renderer/src/styles.css). Per the updated brand
-direction, [`Brand.tsx`](src/renderer/src/Brand.tsx) imports the rounded bee icon
+direction, selected tabs, search results and toggles use solid honey fills with
+dark text, without edge accents. Controls and count badges have modestly rounded corners;
+keyboard focus outlines remain visible. For branding,
+[`Brand.tsx`](src/renderer/src/Brand.tsx) imports the rounded bee icon
 (`bee`) from `@lucide/lab` and renders it with the existing `lucide-react`
 package for the library, widget and quick search. This intentionally replaces
 the original five-bar waveform direction. The main view uses a lighter 1.4

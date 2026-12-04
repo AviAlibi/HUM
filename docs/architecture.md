@@ -93,6 +93,12 @@ Settings reads discard only the obsolete `rerollNext` binding. The persisted
 `suggestion` entry source and old append-placement behavior remain readable for
 compatibility with previously saved queues; no new suggestions are generated.
 
+Queue looping rotates the current entry to the tail on completion or skip.
+Removing the current entry bypasses rotation; clearing upcoming entries also
+disables looping. The per-library session stores the loop flag, defaulting to
+false for older snapshots. Playlist additions are validated as a whole before
+appending every track to the tail in playlist order, preserving duplicates.
+
 The main window uses Electron's hidden title bar and native title-bar overlay,
 not custom IPC implementations of minimize/maximize/close. This retains native
 Windows accessibility and Snap Layout behavior. The renderer reserves the

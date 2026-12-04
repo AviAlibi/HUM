@@ -131,15 +131,19 @@ h3 {
   padding: 7px;
   background: transparent;
   color: var(--muted);
-  border-radius: 6px;
+  border-radius: 7px;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
 }
-.icon-button:hover:not(:disabled) {
+.icon-button:hover:not(:disabled):not([aria-pressed='true']) {
   color: var(--text);
   background: var(--hover);
+}
+.icon-button[aria-pressed='true'] {
+  color: var(--on-accent);
+  background: var(--accent);
 }
 .button {
   display: inline-flex;
@@ -203,9 +207,9 @@ h3 {
   display: inline-block;
   font-size: 10px;
   color: var(--muted);
-  border: 1px solid var(--border);
-  padding: 1px 6px;
-  border-radius: 5px;
+  background: var(--surface-raised);
+  padding: 2px 7px;
+  border-radius: 7px;
   font-weight: 400;
 }
 .app-shell {
@@ -291,13 +295,10 @@ nav button {
   padding: 11px 12px;
   color: var(--muted);
   border-radius: 7px;
-  border-inline-start: 2px solid transparent;
-  padding-inline-start: 10px;
 }
 nav button.selected {
-  background: var(--accent-soft);
-  color: var(--accent);
-  border-inline-start-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
   font-weight: 600;
 }
 nav button span {
@@ -485,6 +486,9 @@ nav button span {
 }
 .queue-panel h2 {
   font-size: 14px;
+}
+.queue-panel > .section-heading {
+  flex-wrap: wrap;
 }
 .queue-current {
   display: flex;
@@ -1033,12 +1037,14 @@ nav button span {
   margin-bottom: 3px;
 }
 .quick-result.selected {
-  background: var(--accent-soft);
-  color: var(--accent);
-  box-shadow: inset 2px 0 var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 .quick-result .track-copy strong {
   color: var(--text);
+}
+.quick-result.selected .track-copy > * {
+  color: var(--on-accent);
 }
 .quick-footer {
   display: flex;

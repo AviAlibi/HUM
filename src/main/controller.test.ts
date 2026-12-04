@@ -46,6 +46,106 @@ afterEach(async () => {
 const trackId = (index: number) => controller.state.tracks[index]!.id;
 
 describe('player commands and audio coordination', () => {
+  it('loops completion and skip, but discards removed entries and stops looping on clear', async () => {
+    const [a, b] = [trackId(0), trackId(1)];
+    await controller.dispatch({ type: 'playNow', trackId: a });
+    await controller.dispatch({ type: 'append', trackId: b });
+    await controller.dispatch({ type: 'setLoopQueue', enabled: true });
+    const generation = controller.state.playbackId;
+    await controller.audioEvent({ type: 'ended', playbackId: generation });
+    await controller.audioEvent({ type: 'ended', playbackId: generation });
+    expect(controller.queue.current?.trackId).toBe(b);
+    expect(controller.queue.upcoming.map((entry) => entry.trackId)).toEqual([
+      a,
+    ]);
+    await controller.dispatch({ type: 'skip' });
+    expect(controller.queue.current?.trackId).toBe(a);
+    expect(controller.queue.upcoming.map((entry) => entry.trackId)).toEqual([
+      b,
+    ]);
+    await controller.dispatch({ type: 'removeCurrent' });
+    expect(controller.queue.current?.trackId).toBe(b);
+    expect(controller.queue.upcoming).toEqual([]);
+    await controller.dispatch({ type: 'append', trackId: a });
+    await controller.dispatch({ type: 'clearQueue' });
+    expect(controller.snapshot().loopQueue).toBe(false);
+    expect(controller.queue.current?.trackId).toBe(b);
+    await controller.audioEvent({
+      type: 'ended',
+      playbackId: controller.state.playbackId,
+    });
+    expect(controller.queue.current).toBeNull();
+    expect(controller.state.status).toBe('idle');
+  });
+
+  it('keeps loop mode per library through rescans, switches and restart', async () => {
+    await controller.dispatch({ type: 'setLoopQueue', enabled: true });
+    await controller.dispatch({ type: 'rescan' });
+    expect(controller.snapshot().loopQueue).toBe(true);
+    const other = join(temporary, 'other-library');
+    await makeMusic(other);
+    ports.chooseDirectory = async () => other;
+    await controller.dispatch({ type: 'chooseRoot' });
+    expect(controller.snapshot().loopQueue).toBe(false);
+    ports.chooseDirectory = async () => root;
+    await controller.dispatch({ type: 'chooseRoot' });
+    expect(controller.snapshot().loopQueue).toBe(true);
+    await controller.dispatch({ type: 'playNow', trackId: trackId(0) });
+    await controller.shutdown();
+    const restored = new Controller(join(temporary, 'data'), ports);
+    await restored.initialize();
+    expect(restored.snapshot().loopQueue).toBe(true);
+    expect(restored.state.status).toBe('paused');
+  });
+
+  it('appends a full playlist at the tail in order with duplicates, without interrupting playback', async () => {
+    const paths = [2, 0, 2].map(
+      (index) => controller.state.tracks[index]!.relativePath,
+    );
+    await controller.dispatch({
+      type: 'savePlaylist',
+      name: 'Mix',
+      description: '',
+      tracks: paths,
+    });
+    const playlist = controller.state.playlists[0]!;
+    await controller.dispatch({ type: 'playNow', trackId: trackId(0) });
+    const existing = {
+      id: randomUUID(),
+      trackId: trackId(1),
+      source: 'suggestion' as const,
+    };
+    controller.queue.upcoming.push(existing);
+    const generation = controller.state.playbackId;
+    await controller.dispatch({
+      type: 'appendPlaylist',
+      playlistId: playlist.id,
+    });
+    expect(controller.queue.upcoming.map((entry) => entry.trackId)).toEqual([
+      trackId(1),
+      trackId(2),
+      trackId(0),
+      trackId(2),
+    ]);
+    expect(
+      new Set(controller.queue.upcoming.map((entry) => entry.id)).size,
+    ).toBe(4);
+    expect(controller.state.playbackId).toBe(generation);
+    expect(controller.queue.current?.trackId).toBe(trackId(0));
+    const before = [...controller.queue.upcoming];
+    await controller.dispatch({
+      type: 'savePlaylist',
+      id: playlist.id,
+      name: 'Mix',
+      description: '',
+      tracks: [...paths, 'missing.wav'],
+    });
+    await expect(
+      controller.dispatch({ type: 'appendPlaylist', playlistId: playlist.id }),
+    ).rejects.toThrow('missing songs');
+    expect(controller.queue.upcoming).toEqual(before);
+  });
+
   it('updates song details without interrupting playback and scopes them to the selected library', async () => {
     const id = trackId(0);
     await controller.dispatch({ type: 'playNow', trackId: id });
