@@ -32,6 +32,122 @@ const create = (response: Response) => {
 };
 
 describe('Deezer artwork client', () => {
+  it.each([
+    ['title', 'A Sogn', '/search'],
+    ['artist', 'An Artst', '/search/artist'],
+    ['album', 'An Albm', '/search/album'],
+  ] as const)(
+    'uses the %s catalog, preserves provider ranking and returns ten unique valid matches',
+    async (field, query, path) => {
+      const candidate = (id: number, value: string) =>
+        field === 'artist'
+          ? { id, name: value }
+          : field === 'album'
+            ? { id, title: value, artist: recording.artist }
+            : { ...recording, id, title: value };
+      const values = Array.from(
+        { length: 12 },
+        (_, index) => `${track[field]} ${index}`,
+      );
+      const { client, request } = create(
+        json({
+          data: [
+            candidate(50, 'x'.repeat(201)),
+            candidate(51, ''),
+            candidate(1, values[0]!),
+            candidate(52, values[0]!),
+            ...values
+              .slice(1)
+              .map((value, index) => candidate(index + 2, value)),
+          ],
+        }),
+      );
+      const matches = await client.suggest(
+        { field, query },
+        new AbortController().signal,
+      );
+      expect(matches.map((match) => match[field])).toEqual(values.slice(0, 10));
+      expect(matches[0]).toEqual({
+        id: '1',
+        source: 'deezer',
+        title: field === 'title' ? values[0] : '',
+        artist: field === 'artist' ? values[0] : track.artist,
+        album:
+          field === 'artist' ? '' : field === 'album' ? values[0] : track.album,
+      });
+      expect(request.mock.calls[0]![0].pathname).toBe(path);
+      expect(request.mock.calls[0]![0].searchParams.get('q')).toBe(query);
+      expect(request).toHaveBeenCalledTimes(1);
+    },
+  );
+  it('preserves provider relevance among actual title matches and excludes artist-only matches', async () => {
+    const { client } = create(
+      json({
+        data: [
+          {
+            ...recording,
+            id: 10,
+            title: 'Down with the Sickness',
+            artist: { ...recording.artist, name: 'Disturbed' },
+          },
+          {
+            ...recording,
+            id: 11,
+            title: 'Disturbia',
+            artist: { ...recording.artist, name: 'Rihanna' },
+          },
+          {
+            ...recording,
+            id: 12,
+            title: 'Disturb',
+            artist: { ...recording.artist, name: 'Another Artist' },
+          },
+        ],
+      }),
+    );
+    const matches = await client.suggest(
+      { field: 'title', query: 'Disturb' },
+      new AbortController().signal,
+    );
+    expect(matches.map((match) => match.title)).toEqual([
+      'Disturbia',
+      'Disturb',
+    ]);
+  });
+  it('keeps concurrent catalog and artwork requests at least a second apart', async () => {
+    let now = 10000;
+    const clock = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    const times: number[] = [];
+    const client = new ArtworkClient(
+      async (url) => {
+        times.push(now);
+        return json({
+          data: [
+            url.pathname === '/search/artist' ? recording.artist : recording,
+          ],
+        });
+      },
+      async (milliseconds) => {
+        now += milliseconds;
+      },
+    );
+    try {
+      await Promise.all([
+        client.suggest(
+          { field: 'title', query: 'A Song' },
+          new AbortController().signal,
+        ),
+        client.suggest(
+          { field: 'artist', query: 'An Artist' },
+          new AbortController().signal,
+        ),
+        client.find(track, new AbortController().signal),
+      ]);
+      expect(times).toEqual([10000, 11000, 12000]);
+    } finally {
+      clock.mockRestore();
+    }
+  });
   it('searches title and artist and checks the album locally without fetching audio', async () => {
     const request = vi.fn<ArtworkFetch>().mockImplementation(async (url) =>
       json({
@@ -43,16 +159,55 @@ describe('Deezer artwork client', () => {
     const client = new ArtworkClient(request, async () => {});
     expect(await client.find(track, new AbortController().signal)).toEqual({
       trackId: 1,
-      artistId: 2,
       albumId: 3,
-      artistImage,
       albumImage: image,
     });
     const url = request.mock.calls[0]![0];
     expect(url.hostname).toBe('api.deezer.com');
-    expect(url.searchParams.get('q')).toBe('track:"A Song" artist:"An Artist"');
+    expect(url.searchParams.get('q')).toBe('An Artist A Song');
     expect(request).toHaveBeenCalledTimes(1);
     expect(request.mock.calls[0]![1].redirect).toBe('error');
+  });
+  it('finds Rihanna Disturbia with a plain query when advanced field queries return nothing', async () => {
+    const request = vi.fn<ArtworkFetch>().mockImplementation(async (url) =>
+      json({
+        data:
+          url.searchParams.get('q') === 'Rihanna Disturbia'
+            ? [
+                {
+                  id: 925118,
+                  title: 'Disturbia',
+                  title_short: 'Disturbia',
+                  title_version: '',
+                  duration: 238,
+                  artist: { id: 564, name: 'Rihanna' },
+                  album: {
+                    id: 103248,
+                    title: 'Good Girl Gone Bad: Reloaded',
+                    cover_big: image,
+                  },
+                },
+              ]
+            : [],
+      }),
+    );
+    const client = new ArtworkClient(request, async () => {});
+    expect(
+      await client.find(
+        {
+          title: 'Disturbia',
+          artist: 'Rihanna',
+          album: 'Good Girl Gone Bad: Reloaded',
+          duration: 238,
+        },
+        new AbortController().signal,
+      ),
+    ).toEqual({
+      trackId: 925118,
+      albumId: 103248,
+      albumImage: image,
+    });
+    expect(request).toHaveBeenCalledTimes(1);
   });
   it('rejects wrong artists, albums, durations and unmarked live versions rather than guessing', async () => {
     const { client } = create(
@@ -120,6 +275,7 @@ describe('Deezer artwork client', () => {
     'http://cdn-images.dzcdn.net/images/cover/abc/image.jpg',
     'https://user:password@cdn-images.dzcdn.net/images/cover/abc/image.jpg',
     'https://api.deezer.com/album/3/image',
+    artistImage,
   ])(
     'refuses untrusted image URL %s without issuing a request',
     async (url) => {

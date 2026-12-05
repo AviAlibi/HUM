@@ -64,26 +64,27 @@ must be supplied for public distribution. There are no Linux release targets.
 
 ## Source map
 
-| Module                            | Responsibility                                                         |
-| --------------------------------- | ---------------------------------------------------------------------- |
-| `src/shared/contracts.ts`         | Zod schemas, IPC types, commands, shortcuts and search                 |
-| `src/main/index.ts`               | Electron lifecycle, windows, dialogs, tray and IPC authorization       |
-| `src/main/controller.ts`          | Serialized commands, playback intent and persistence coordination      |
-| `src/main/queue.ts`               | Queue transitions and entry identities                                 |
-| `src/main/library.ts`             | Directory layout, metadata scanning, imports and playlists             |
-| `src/main/database.ts`            | Versioned SQLite schema, normalized catalog, migrations and history    |
-| `src/main/mp3-artwork.ts`         | Front-cover replacement preserving original ID3 frames and audio       |
-| `src/main/artwork.ts`             | Typed Deezer search, conservative matching and bounded image downloads |
-| `src/main/media.ts`               | Bounded streaming with HTTP byte-range semantics                       |
-| `src/main/storage.ts`             | Validated legacy JSON reads and atomic JSON utility                    |
-| `src/main/shortcuts.ts`           | Transactional global shortcut registration                             |
-| `src/main/logger.ts`              | Local bounded log rotation                                             |
-| `src/preload/index.ts`            | Role-specific renderer capabilities                                    |
-| `src/renderer/src/audio.ts`       | Audio element lifecycle and event translation                          |
-| `src/renderer/src/state.tsx`      | Shared React state subscription and command execution                  |
-| `src/renderer/src/components.tsx` | Reusable controls, queue, notices, modal and track list                |
-| `src/renderer/src/features`       | Library, playlists, settings, widget and quick-search UI               |
-| `src/renderer/src/theme.css`      | Shared design tokens                                                   |
+| Module                               | Responsibility                                                               |
+| ------------------------------------ | ---------------------------------------------------------------------------- |
+| `src/shared/contracts.ts`            | Zod schemas, IPC types, commands, shortcuts and search                       |
+| `src/main/index.ts`                  | Electron lifecycle, windows, dialogs, tray and IPC authorization             |
+| `src/main/controller.ts`             | Serialized commands, playback intent and persistence coordination            |
+| `src/main/queue.ts`                  | Queue transitions and entry identities                                       |
+| `src/main/library.ts`                | Directory layout, metadata scanning, imports and playlists                   |
+| `src/main/database.ts`               | Versioned SQLite schema, normalized catalog, migrations and history          |
+| `src/main/artwork.ts`                | Typed Deezer search, conservative matching and bounded image downloads       |
+| `src/main/media.ts`                  | Bounded streaming with HTTP byte-range semantics                             |
+| `src/main/storage.ts`                | Validated legacy JSON reads and atomic JSON utility                          |
+| `src/main/shortcuts.ts`              | Transactional global shortcut registration                                   |
+| `src/main/logger.ts`                 | Local bounded log rotation                                                   |
+| `src/preload/index.ts`               | Role-specific renderer capabilities                                          |
+| `src/renderer/src/audio.ts`          | Audio element lifecycle and event translation                                |
+| `src/renderer/src/state.tsx`         | Shared React state subscription and command execution                        |
+| `src/renderer/src/MetadataField.tsx` | Local/catalog autocomplete for song title, artist and album                  |
+| `src/renderer/src/components.tsx`    | Reusable controls, queue, modal and track list                               |
+| `src/renderer/src/Toasts.tsx`        | Fixed, accessible notifications with timed information and persistent errors |
+| `src/renderer/src/features`          | Library, playlists, settings, widget and quick-search UI                     |
+| `src/renderer/src/theme.css`         | Shared design tokens                                                         |
 
 ## Data decisions
 
@@ -127,9 +128,9 @@ Legacy JSON is read once and left untouched. Playlists are imported transactiona
 then valid legacy artwork is copied into ID-based image storage. Invalid files
 raise notices and are preserved; SQLite is not dual-written back to JSON.
 Song/album embedded covers are extracted only when that owner has no artwork.
-Song artwork falls back to album and primary artist images in renderer DTOs.
-MP3 writes require an explicit confirmation and preserve raw ID3 frames/audio;
-unsafe tag layouts fail. A temporary file is verified before replacing the original.
+Song artwork falls back to existing album covers, not artist photos, in renderer DTOs.
+Artwork is stored only in the image cache and SQLite; audio files and their
+embedded tags are never rewritten.
 
 Application sessions span library changes and tray-hidden time. A 30-second
 heartbeat updates `last_seen_at`; clean shutdown records `ended_at`. Startup
@@ -151,9 +152,38 @@ API/HTTP/schema errors surface through controller notices. Matching requires
 known artists and checks titles, albums and durations; lookup does not rewrite
 song metadata or audio. Unknown/unmatched tracks remain unchanged.
 
+Artwork controls are limited to songs and playlists. Online lookups download
+only covers and attach them to songs; artist photos are neither downloaded nor
+used as song-cover fallbacks. Existing album covers and relational artist/album
+metadata remain intact.
+
+Metadata autocomplete uses Deezer's song, artist and album search endpoints.
+Compact lists contain up to ten field-specific, deduplicated matches in provider
+relevance order. Results matching the active field's text are preferred;
+approximate API matches are used only when no direct field matches exist.
+These are followed by unique local
+matches. Local results appear immediately
+while the 500 ms debounce runs on typing or focus. Refocusing an unchanged field
+starts a fresh lookup, including after clearing the other tags.
+Tab completes the highlighted result and advances
+focus; arrows navigate and Enter/click also select. Artist/album selection changes
+only that field, while a recording selection fills all three tags.
+The list is a vertical column directly below its input, with viewport-bounded
+scrolling rather than moving above the field or laying options side by side.
+Only the trusted library renderer can request suggestions over IPC;
+superseded main-process requests are aborted and return an explicit cancelled
+result. Query responses never mutate the catalog. Selection fills the edit form,
+and Save remains required. Popups stay in the native dialog's top layer without
+changing layout; stale results are ignored and provider errors use toasts.
+Artwork lookup has no informational progress or success notices. The song editor
+shows a loading indicator in its artwork preview, then the cached cover.
+Unmatched searches and provider failures produce error toasts.
+
 Network work runs outside the controller's serialized command chain. Only bounded
 local image writes are enqueued back into it, with checks that the library and
-song identities are still current. Custom images always win races with downloads.
+song identities are still current. Automatic and batch lookups preserve custom
+covers; explicit per-song lookup may replace one. The captured cover ID must still
+match before applying a result, so newer manual selections win download races.
 An abort controller cancels jobs on user cancellation, library changes, rescans
 and shutdown; stale results cannot attach to another library. Requests are
 throttled and have a 10-second timeout, a 1 MB search-response limit and a 10 MB
@@ -185,6 +215,14 @@ UI queue-clear buttons show a confirmation modal before dispatching `clearQueue`
 the optional global clear shortcut stays direct. Rescan shows a non-dismissible
 progress modal while its existing serialized command is pending; errors remain
 visible through the ordinary notification path after it closes.
+
+Each PlayerProvider mounts one fixed toast stack shared across its views.
+Controller notices and renderer/IPC failures use that stack rather than inline
+messages, with matching command failures deduplicated. Information dismisses
+after six seconds without hover/focus; errors require dismissal. Notice dismissal
+uses the existing controller command, synchronizing windows. The stack portals
+into an open native dialog so notifications remain visible and actionable above
+its backdrop without changing form layout.
 
 Malformed settings stop startup with an error showing the storage path.
 Malformed playlists are skipped with visible notices and left untouched.

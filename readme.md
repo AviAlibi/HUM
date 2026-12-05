@@ -38,6 +38,12 @@ especially AAC/M4A variations.
 ## Features
 
 - Search local songs by title, artist, album or filename.
+- Edit-song Title, Artist and Album fields suggest recordings from your library
+  and Deezer after a short typing pause. Select a match (or use arrow keys and
+  Enter) to fill all three fields; changes are applied only with Save changes.
+- Fixed toast notifications never move page content or modal forms. Informational
+  messages dismiss after six seconds (paused while hovered or focused); errors
+  stay until dismissed. Toasts also work in quick search and the collapsed widget.
 - Click a song row to play it immediately without changing the upcoming queue.
 - Right-click a song for **Add to queue**, **Edit song** or **Delete song**.
   Keyboard users can focus a row and press Shift+F10 or the context-menu key.
@@ -378,18 +384,15 @@ reset. Back up your profile and library before upgrading; quit hum before copyin
 library's `Music` and `Images` folders with that backup. Moving the selected root
 creates a separate library scope; there is no automatic root-relocation migration.
 
-**Edit song** can choose song, artist or album artwork. Artwork falls back from
-song to album to artist and appears in the player, widget and song list. Existing
+**Edit song** can choose song artwork; playlists have their own artwork controls.
+Song artwork falls back to existing album covers and appears in the player,
+widget and song list. Artist photos are not used as song covers. Existing
 embedded covers are extracted during scanning without modifying audio. Explicit
 image choices are not overwritten on rescan.
 
-For an MP3, choose PNG/JPEG artwork and click **Write artwork to MP3**, then confirm.
-This replaces its front cover using a verified temporary file; other ID3 frames,
-other pictures and audio bytes are preserved. Ordinary ID3v2.3/v2.4 and untagged
-MP3s are supported; older/extended/unsynchronized tags are rejected without
-changing the original. WebP is supported for display, not MP3 embedding. If Windows
-reports that a file is in use, skip it or stop playback before retrying. Do not edit
-the audio externally while artwork is being written.
+Chosen or downloaded PNG, JPEG and WebP artwork is stored in the library's
+Images folder and referenced by SQLite. Hum never writes artwork or tags into
+audio files.
 
 ### Online artwork lookup
 
@@ -398,19 +401,37 @@ to enrich your library after loading, importing or rescanning. It is off by
 default. **Find missing artwork now** runs an explicit batch, and **Edit song →
 Find artwork online** searches one song. Lookups use Deezer's public catalog
 without an API key, paid service or streaming account.
+The per-song lookup button is hidden only when the current cover came from Deezer.
+Local and embedded covers keep the button visible; **Choose song artwork** remains
+available to replace any cover.
 
-Only saved song titles and artist names are sent to Deezer. Audio,
+Artwork lookup sends saved song titles and artist names to Deezer. Edit-song
+suggestions send the active field's text after typing or focusing it, including
+album queries. Refocusing an unchanged field runs a fresh search after the pause.
+They show up to ten unique matches, using dedicated artist and album searches
+and ranked song results. Local matches appear immediately; online requests are
+debounced for 500 ms and take priority once available. Use arrows to highlight a
+result and Tab to complete it and move to the next field (or click/press Enter).
+Title matches fill all three tags; artist and album matches complete only that
+field without replacing your song title. Outdated responses are ignored.
+Choosing a suggestion never saves automatically.
+Audio,
 local paths, playlists and playback history are never uploaded. This does not
 download songs or enable streaming. Matching checks title, artist, known album and
-duration rather than blindly accepting the first search result; unknown artists
+duration locally against plain catalog search results; provider-specific advanced
+search filters are not used. Unknown artists
 and unmatched songs are left unchanged. Fix tags and retry if a match is missed.
 Save edits before using per-song lookup.
 
-Artist photos and album covers are downloaded into the existing ID-based image
-folders; songs without an album use their own cover. Existing artwork is never
-overwritten, and audio files/tags are not modified. Downloaded images retain
-provider/source links; **Artwork from Deezer** in the song editor opens the source.
-MP3 embedding remains a separate explicit confirmation.
+Matched covers are downloaded into each song's existing ID-based image folder.
+Artist photos are not downloaded. Automatic and batch lookups preserve existing
+artwork. Explicit per-song lookup can replace a local or embedded cover with a
+Deezer cover; failures leave it unchanged. A new manual selection made during the
+lookup takes priority. Audio files/tags are not modified. Downloaded images retain
+provider/source links in SQLite.
+Lookup shows loading in the song editor's artwork preview and updates the image
+without success/progress toasts. Unmatched lookups and provider failures show an
+error toast.
 
 Requests run in the background, at most one per second, with timeouts and size
 limits. Playback and queue controls remain responsive. Cancel in Settings;
@@ -493,7 +514,7 @@ or queue migration is needed. Windows distributions use `HUM.exe` and
 - Rescan is explicit, not a filesystem watcher. Renaming a file changes its ID and
   requires updating playlists that reference its old relative path. Editing its
   displayed title in hum does not rename the file or change its ID.
-- Artwork supports PNG, JPEG and WebP; MP3 embedding supports PNG/JPEG only.
+- Artwork supports PNG, JPEG and WebP and is stored separately from audio.
 - The SQLite catalog is refreshed on explicit scans; large scans may take
   time. Search results are paged in the library and capped at 50 in quick search.
 - There is no auto-updater. Public signing/notarization requires publisher credentials.

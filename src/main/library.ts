@@ -8,7 +8,6 @@ import {
   stat,
   unlink,
   readFile,
-  rename,
   open,
 } from 'node:fs/promises';
 import {
@@ -19,7 +18,6 @@ import {
   relative,
   resolve,
   sep,
-  dirname,
 } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { parseFile } from 'music-metadata';
@@ -34,7 +32,6 @@ import {
 import { readJson, errorMessage } from './storage';
 import { AppDatabase, type ImageOwner, type ScannedSong } from './database';
 import { z } from 'zod';
-import { withMp3Artwork } from './mp3-artwork';
 import type { OnlineImage } from './artwork';
 
 export const musicExtensions = new Set([
@@ -407,7 +404,7 @@ export class Library {
   }
 
   async setEntityImage(
-    owner: 'song' | 'artist' | 'album',
+    owner: 'song',
     id: string,
     source: string,
   ): Promise<void> {
@@ -419,8 +416,10 @@ export class Library {
     owner: 'song' | 'artist' | 'album',
     id: string,
     image: OnlineImage,
+    replaceImageId?: string,
   ): Promise<boolean> {
-    if (this.database.imageFor(this.libraryId, owner, id)) return false;
+    const current = this.database.imageFor(this.libraryId, owner, id);
+    if (current && current.id !== replaceImageId) return false;
     const { data, ...provenance } = image;
     await this.storeImage(owner, id, data, undefined, provenance);
     this.refreshTracks();
@@ -431,65 +430,6 @@ export class Library {
     const image = this.database.image(this.libraryId, id);
     if (!image) throw new Error('Image not found.');
     return verifiedPath(this.root, image.relativePath);
-  }
-
-  async embedTrackArtwork(id: string): Promise<void> {
-    const track = this.tracks.find((item) => item.id === id);
-    if (!track) throw new Error('Song not found.');
-    const source = await this.trackPath(id);
-    if (extname(source).toLowerCase() !== '.mp3')
-      throw new Error('Artwork embedding supports MP3 files only.');
-    const image = track.imageId
-      ? this.database.image(this.libraryId, track.imageId)
-      : null;
-    if (!image) throw new Error('Choose song, album or artist artwork first.');
-    if (!['image/png', 'image/jpeg'].includes(image.mimeType))
-      throw new Error(
-        'MP3 artwork must be PNG or JPEG. Choose compatible artwork first.',
-      );
-    const data = await readFile(await this.imagePath(image.id));
-    if (createHash('sha256').update(data).digest('hex') !== image.sha256)
-      throw new Error(
-        'Artwork changed on disk. Choose it again before embedding.',
-      );
-    const original = await readFile(source);
-    const updated = withMp3Artwork(original, data, image.mimeType);
-    const sourceInfo = await stat(source);
-    const temporary = join(dirname(source), `.hum-artwork-${randomUUID()}.mp3`);
-    let created = false;
-    try {
-      const file = await open(temporary, 'wx', sourceInfo.mode);
-      created = true;
-      try {
-        await file.writeFile(updated);
-        await file.sync();
-      } finally {
-        await file.close();
-      }
-      const metadata = await parseFile(temporary, { skipCovers: false });
-      const cover = metadata.common.picture?.find(
-        (picture) =>
-          createHash('sha256').update(picture.data).digest('hex') ===
-          image.sha256,
-      );
-      if (!cover)
-        throw new Error(
-          'Embedded MP3 artwork verification failed; original file was not changed.',
-        );
-      const latest = await readFile(source);
-      if (!latest.equals(original))
-        throw new Error(
-          'The MP3 changed while writing artwork. Original file was not replaced.',
-        );
-      await rename(temporary, source);
-      created = false;
-      this.database.connection
-        .prepare('UPDATE songs SET updated_at=? WHERE library_id=? AND id=?')
-        .run(new Date().toISOString(), this.libraryId, id);
-      this.refreshTracks();
-    } finally {
-      if (created) await unlink(temporary);
-    }
   }
 
   async importFiles(paths: string[]): Promise<number> {

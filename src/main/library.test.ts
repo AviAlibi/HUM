@@ -15,13 +15,10 @@ import { Library, containedPath, verifiedPath } from './library';
 import {
   makeMusic,
   silentWave,
-  silentMp3,
+  taggedMp3,
   tinyPng,
-  mp3AudioBytes,
 } from '../../tests/fixtures';
 import { AppDatabase } from './database';
-import NodeID3 from 'node-id3';
-import { parseFile } from 'music-metadata';
 
 let temporary: string;
 let library: Library;
@@ -53,24 +50,9 @@ describe('local library', () => {
     );
     const originals: Buffer[] = [];
     for (const path of paths) {
-      await writeFile(path, silentMp3());
-      expect(
-        NodeID3.write(
-          {
-            title: 'Tagged song',
-            artist: 'Shared artist',
-            album: 'Shared album',
-            image: {
-              mime: 'image/png',
-              type: { id: 3, name: 'front cover' },
-              description: 'Cover',
-              imageBuffer: tinyPng,
-            },
-          },
-          path,
-        ),
-      ).toBe(true);
-      originals.push(await readFile(path));
+      const original = taggedMp3();
+      await writeFile(path, original);
+      originals.push(original);
     }
     await library.scan();
     const [first, second] = library.tracks;
@@ -169,52 +151,25 @@ describe('local library', () => {
     expect(JSON.parse(await readFile(metadataFile, 'utf8'))).toEqual(metadata);
   });
 
-  it('explicitly embeds artwork into MP3 while preserving other tags and audio bytes', async () => {
+  it('keeps selected artwork in the image cache without rewriting MP3 tags or audio', async () => {
     const path = join(library.musicDirectory, 'Tagged.mp3');
-    const audio = silentMp3();
-    await writeFile(path, audio);
-    expect(
-      NodeID3.write(
-        {
-          title: 'Original title',
-          artist: 'Original artist',
-          album: 'Original album',
-          comment: { language: 'eng', text: 'Keep this' },
-          userDefinedText: [
-            { description: 'Custom field', value: 'Preserve me' },
-          ],
-        },
-        path,
-      ),
-    ).toBe(true);
+    const original = taggedMp3();
+    await writeFile(path, original);
     await library.scan();
     const track = library.tracks[0]!;
-    const original = await readFile(path);
     const image = join(temporary, 'image.png');
     await writeFile(image, tinyPng);
     await library.setEntityImage('song', track.id, image);
     expect(await readFile(path)).toEqual(original);
-    await library.embedTrackArtwork(track.id);
-    const tags = NodeID3.read(path);
-    expect(tags).toMatchObject({
-      title: 'Original title',
-      artist: 'Original artist',
-      album: 'Original album',
-      comment: { text: 'Keep this' },
-      userDefinedText: [{ description: 'Custom field', value: 'Preserve me' }],
-    });
-    expect(mp3AudioBytes(await readFile(path))).toEqual(audio);
-    const metadata = await parseFile(path, { skipCovers: false });
-    expect(Buffer.from(metadata.common.picture![0]!.data)).toEqual(tinyPng);
-    expect(library.tracks[0]!.id).toBe(track.id);
-    expect(
-      (await readdir(library.musicDirectory)).filter((name) =>
-        name.startsWith('.hum-artwork'),
-      ),
-    ).toEqual([]);
+    const cached = database.imageFor(library.libraryId, 'song', track.id)!;
+    expect(cached.relativePath).toContain(`Images/song/${track.id}/`);
+    expect(await readFile(await library.imagePath(cached.id))).toEqual(tinyPng);
+    await library.scan();
+    expect(library.tracks[0]!.imageId).toBe(cached.id);
+    expect(await readFile(path)).toEqual(original);
   });
 
-  it('rejects invalid artwork and non-MP3 embedding without changing originals or database references', async () => {
+  it('rejects invalid artwork without changing originals or database references', async () => {
     await makeMusic(library.root);
     await library.scan();
     const track = library.tracks[0]!;
@@ -225,9 +180,6 @@ describe('local library', () => {
     await writeFile(bad, 'not an image');
     await expect(library.setEntityImage('song', track.id, bad)).rejects.toThrow(
       'valid PNG',
-    );
-    await expect(library.embedTrackArtwork(track.id)).rejects.toThrow(
-      'MP3 files only',
     );
     expect(database.images(library.libraryId)).toEqual([]);
     expect(

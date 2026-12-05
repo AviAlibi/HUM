@@ -330,10 +330,6 @@ nav button span {
 .page-heading p {
   font-size: 12px;
 }
-.form-error {
-  margin-top: 12px;
-  color: var(--error);
-}
 .welcome-banner {
   padding: 18px;
   border: 1px solid var(--border);
@@ -520,6 +516,59 @@ nav button span {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
+}
+.metadata-suggestions {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  z-index: 30;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  box-shadow: 0 6px 24px var(--backdrop);
+}
+.metadata-option {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 10px;
+  text-align: left;
+  background: transparent;
+}
+.metadata-option[aria-selected='true'] {
+  background: var(--surface-hover);
+  color: var(--accent);
+}
+.metadata-option > span {
+  min-width: 0;
+}
+.metadata-option strong,
+.metadata-option small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.metadata-option strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+.metadata-option > small {
+  flex-shrink: 0;
+}
+.metadata-option small,
+.metadata-suggestions p {
+  font-size: 11px;
+  color: var(--muted);
+}
+.metadata-suggestions p {
+  padding: 10px 12px;
 }
 .artwork-preference {
   display: flex;
@@ -728,40 +777,48 @@ nav button span {
 .volume input {
   width: 70px;
 }
-.notices:empty {
+.toast-stack {
+  position: fixed;
+  z-index: 100;
+  right: 16px;
+  bottom: 16px;
+  width: min(380px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  pointer-events: none;
+}
+.toast-stack:empty {
   display: none;
 }
-.notice {
+.toast {
   border: 1px solid var(--border);
   background: var(--surface-raised);
-  padding: 9px 12px;
-  border-radius: 7px;
+  box-shadow: 0 6px 24px var(--backdrop);
+  padding: 12px;
+  border-radius: 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  font-size: 11px;
-  margin-bottom: 10px;
+  font-size: 12px;
+  flex-shrink: 0;
+  pointer-events: auto;
   overflow-wrap: anywhere;
 }
-.notice.error {
+.toast.error {
   background: var(--error-surface);
   border-color: var(--error);
   color: var(--error);
 }
-.notice-icon {
+.toast > svg {
   flex-shrink: 0;
 }
-.notice > span {
+.toast > span {
   min-width: 0;
   flex: 1;
-}
-.scan-status {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  color: var(--accent);
-  margin-bottom: 15px;
 }
 .spin {
   animation: spin 1.2s linear infinite;
@@ -1246,17 +1303,6 @@ nav button span {
   padding-top: 14px;
   border-top: 1px solid var(--border);
   flex: 1;
-}
-.widget .notices {
-  flex-shrink: 0;
-  max-height: 80px;
-  overflow: auto;
-  margin-top: 10px;
-}
-.widget .notice {
-  padding: 5px 8px;
-  font-size: 10px;
-  margin-bottom: 2px;
 }
 .quick-search {
   height: 100vh;
