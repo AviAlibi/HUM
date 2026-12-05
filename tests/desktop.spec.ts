@@ -302,6 +302,20 @@ test('widget header adds songs and collapse shrinks the native window', async ({
     ].entries()) {
       await expect(buttons.nth(index)).toHaveAccessibleName(name);
     }
+    const gaps = await Promise.all(
+      [header, mainWindow.locator('.queue-header-actions')].map((actions) =>
+        actions.getByRole('button').evaluateAll(([first, second]) => {
+          if (!first || !second) throw new Error('Queue controls are missing.');
+          return (
+            second.getBoundingClientRect().left -
+            first.getBoundingClientRect().right
+          );
+        }),
+      ),
+    );
+    expect(gaps[0]).toBeGreaterThan(0);
+    expect(gaps[0]).toBeLessThanOrEqual(8);
+    expect(gaps[1]).toBe(gaps[0]);
     const addSong = queue.getByRole('button', {
       name: 'Add song',
       exact: true,
