@@ -1012,13 +1012,21 @@ test.describe('macOS integration', () => {
     expect(brand.x).toBeGreaterThan(controls.x + 64);
     expect(header.height).toBeGreaterThan(controls.y + 14);
 
-    await nativeWindow.evaluate((window) => window.minimize());
-    await expect
-      .poll(() => nativeWindow.evaluate((window) => window.isMinimized()))
-      .toBe(true);
-    await application.evaluate(({ app }) => {
-      app.emit('activate');
-    });
+    await nativeWindow.evaluate(
+      (window) =>
+        new Promise<void>((resolve) => {
+          window.once('minimize', () => resolve());
+          window.minimize();
+        }),
+    );
+    await application.evaluate(
+      ({ app }, window) =>
+        new Promise<void>((resolve) => {
+          window.once('restore', () => resolve());
+          app.emit('activate');
+        }),
+      nativeWindow,
+    );
     await expect
       .poll(() => nativeWindow.evaluate((window) => window.isMinimized()))
       .toBe(false);
