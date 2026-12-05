@@ -50,6 +50,18 @@ expansion, then its original resizability is restored. The transition is awaited
 by the command handler, and repeated toggle clicks are disabled until it finishes.
 System reduced-motion preferences skip the animation.
 
+Windows uses a 51px native controls overlay above the renderer's 52px header
+divider. macOS uses traffic lights in the same header with left-side clearance;
+the trusted preload's read-only `platform` value selects this renderer layout.
+macOS also has an application/File/Edit/Window menu, a template menu-bar icon with
+Retina artwork, and a Dock activation handler that restores the library window.
+Both platforms hide on close and save through the same before-quit handler.
+
+Release packaging uses Windows x64 NSIS and native-host macOS arm64/x64 DMGs.
+The 1024px Mac artwork is converted to ICNS by electron-builder. Default Mac
+packages are ad-hoc signed for testing; Developer ID signing and notarization
+must be supplied for public distribution. There are no Linux release targets.
+
 ## Source map
 
 | Module                            | Responsibility                                                    |
@@ -179,10 +191,12 @@ library. Keep your library in a trusted, user-controlled directory.
 5. If useful, add a shortcut action pointing to that same command.
 6. Add focused Vitest tests for transitions and edge cases. Cypress component
    tests exercise the real renderer and styles through a stubbed preload
-   contract in headless Edge (`test:desktop`). They do not simulate domain
+   contract in headless Edge on Windows / Chrome on macOS (`test:desktop`). They do not simulate domain
    transitions or claim native coverage. Real audio, IPC, protocols and window/
    shortcut behavior remain in the opt-in Playwright suite
-   (`test:desktop:native`). Only the headless checks run in CI.
+   (`test:desktop:native`). CI also verifies installer builds and focused
+   packaged-app checks on hosted Windows and Mac desktops, without opening local
+   hum instances.
 
 No background server, network service or plugin framework is required. Potential
 future work includes metadata caching, scan workers, folder watching, album art,
@@ -192,6 +206,6 @@ and richer recommendation strategies. Measure before introducing these layers.
 
 Commit `package-lock.json`; use `npm ci` in CI. The `tar` and modern `minimatch`
 overrides select patched build-tool transitive dependencies. They are exercised
-by the Windows packaging check; revisit/remove them when electron-builder's
+by the Windows and macOS packaging checks; revisit/remove them when electron-builder's
 dependency ranges include patched releases. Never apply forced audit downgrades
 without verifying packaging and the affected dependency APIs.

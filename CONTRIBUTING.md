@@ -31,10 +31,10 @@ Use `npm` rather than `npm.cmd` on platforms without PowerShell execution-policy
 restrictions. Renderer changes hot reload; main/preload changes rebuild through
 electron-vite and may restart the Electron process.
 
-The Windows packaging tool is pinned to `electron-builder@27.0.0-alpha.16`, an
+The packaging tool is pinned to `electron-builder@27.0.0-alpha.16`, an
 upstream release removing the vulnerable legacy `glob` dependency chain.
 This is a packaging-only prerelease, not an Electron runtime upgrade. Keep
-`npm audit` enabled and verify a fresh Windows installer with the packaged desktop
+`npm audit` enabled and verify fresh Windows and macOS installers with the packaged desktop
 tests when changing this pin. Do not force a modern `glob` onto old callback-based
 ASAR or cleanup consumers.
 Publishing is explicitly disabled in the build configuration: hum has no
@@ -42,6 +42,18 @@ auto-updater, so packaging must not infer an update feed from the GitHub remote.
 The supported legacy NSIS toolset (`toolsets.nsis: "0.0.0"`) preserves the
 previous Windows compiler; newer wrapper bundles misparse quoted output paths
 containing spaces. Revalidate this pin when upstream fixes that regression.
+
+`package` builds Windows x64 or the host Mac's architecture; `package:win` and `package:mac`
+select NSIS and DMG explicitly. Supported release targets are Windows x64 and
+macOS arm64/x64 only. CI builds each on a matching native runner; Mac checks mount
+the DMG read-only and verify its embedded signature, architecture and runtime.
+Installers are uploaded after focused packaged-app checks. The workflow can also be started
+manually to obtain all three artifacts from one commit. See the README's installer
+section for signing, notarization and distribution; CI artifacts are development
+builds, not notarized Mac releases. The packaging step allows ad-hoc signing in PRs
+because electron-builder otherwise skips all Mac signing, leaving unlaunchable
+Apple Silicon bundles. Never add publisher credentials to this validation
+workflow; use a separate trusted release process. Keep the existing app ID/package name stable.
 
 ## Conventions
 
@@ -59,7 +71,8 @@ containing spaces. Revalidate this pin when upstream fixes that regression.
 
 ## Headless UI tests
 
-`npm.cmd run test:desktop` runs Cypress component tests in headless Microsoft Edge.
+`npm.cmd run test:desktop` runs Cypress component tests in headless Microsoft Edge
+on Windows or Google Chrome on macOS.
 It prints results in the terminal without opening hum windows or taking desktop
 focus. No development server or app instance needs to be started first.
 `npm.cmd run test:desktop:open` opens the Cypress runner only when wanted.
@@ -71,13 +84,14 @@ those main-process behaviors. Cypress does not verify native window geometry,
 global shortcut registration, real audio playback, custom protocols or IPC.
 The existing Playwright suite is retained for those opt-in integration checks.
 
-Cypress stays on 15.x for the existing Vite 7 setup. Headless checks use Edge
-rather than Cypress's deprecated Electron browser. If Edge is not installed,
-install it or run `npx.cmd cypress run --component --headless --browser chrome`
+Cypress stays on 15.x for the existing Vite 7 setup. Headless checks use the
+platform's browser rather than Cypress's deprecated Electron browser. If it is
+not installed, install it or run `npx.cmd cypress run --component --headless --browser chrome`
 with an installed supported browser.
 
 Cypress types are isolated in `cypress/tsconfig.json`; `typecheck` checks both
-TypeScript projects. CI runs the headless checks, never the native suite.
+TypeScript projects. CI runs the headless checks plus focused native packaged-app
+checks on remote runners. Ordinary local tests remain headless.
 
 ## Native desktop test troubleshooting
 
@@ -101,6 +115,13 @@ Remove-Item Env:\HUM_EXECUTABLE
 `HUM_EXECUTABLE` is preferred; `CADENCE_EXECUTABLE` remains an alias. When both
 are set, the non-empty `HUM_EXECUTABLE` wins. Point either variable at the current
 packaged executable.
+
+On macOS, build with `npm run package:mac` and set `HUM_EXECUTABLE` to the absolute
+path to `release/mac-arm64/HUM.app/Contents/MacOS/HUM` (Apple Silicon) or
+`release/mac/HUM.app/Contents/MacOS/HUM` (Intel), then run `npx playwright test`.
+Windows overlay assertions are Windows-only; macOS checks cover traffic-light
+clearance, the application/File/Edit menus and reopening hidden/minimized windows
+through Dock activation. Native tests still require a usable desktop session.
 
 To isolate a development session:
 

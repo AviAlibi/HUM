@@ -1,14 +1,32 @@
-name: Validate desktop app
+name: Validate and package desktop app
 on:
   push:
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 jobs:
   validate:
-    runs-on: windows-latest
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows x64
+            os: windows-latest
+            target: win
+            arch: x64
+          - name: macOS Apple Silicon
+            os: macos-15
+            target: mac
+            arch: arm64
+          - name: macOS Intel
+            os: macos-15-intel
+            target: mac
+            arch: x64
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -18,6 +36,34 @@ jobs:
       - run: npm ci
       - run: npm run format:check
       - run: npm test
-      - run: npm run build
       - run: npm run test:desktop
       - run: npm audit
+      - run: npm run package:${{ matrix.target }} -- --${{ matrix.arch }}
+        env:
+          # Ad-hoc signing only; never supply publisher signing secrets to this workflow.
+          CSC_FOR_PULL_REQUEST: 'true'
+      - name: Verify packaged Windows app
+        if: runner.os == 'Windows'
+        env:
+          HUM_EXECUTABLE: ${{ github.workspace }}\release\win-unpacked\HUM.exe
+        run: npx playwright test --grep "local library, playback|header divider"
+      - name: Verify packaged macOS app
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          mount="$RUNNER_TEMP/hum-installer"
+          mkdir "$mount"
+          hdiutil attach release/*.dmg -nobrowse -readonly -mountpoint "$mount"
+          trap 'hdiutil detach "$mount"; rmdir "$mount"' EXIT
+          app="$mount/HUM.app"
+          codesign --verify --deep --strict "$app"
+          test "$(lipo -archs "$app/Contents/MacOS/HUM")" = "$(uname -m)"
+          HUM_EXECUTABLE="$app/Contents/MacOS/HUM" npx playwright test --grep "local library, playback|macOS native menu" --repeat-each=2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HUM-${{ matrix.target }}-${{ matrix.arch }}
+          path: |
+            release/*.exe
+            release/*.dmg
+          if-no-files-found: error
+          retention-days: 14

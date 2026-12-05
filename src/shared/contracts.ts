@@ -200,6 +200,7 @@ export interface AudioInstruction {
   autoplay?: boolean;
 }
 export interface DesktopApi {
+  readonly platform: string;
   getState(): Promise<AppState>;
   execute(command: Command): Promise<void>;
   onState(listener: (state: AppState) => void): () => void;

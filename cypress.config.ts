@@ -7,6 +7,7 @@ export default defineConfig({
   viewportWidth: 1280,
   viewportHeight: 800,
   component: {
+    defaultBrowser: process.platform === 'darwin' ? 'chrome' : 'edge',
     specPattern: 'cypress/**/*.cy.tsx',
     supportFile: false,
     devServer: {
