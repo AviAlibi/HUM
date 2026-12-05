@@ -9,6 +9,7 @@ param(
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
+Import-Module Microsoft.PowerShell.Security -ErrorAction Stop
 $thumbprint = ($CertificateThumbprint -replace '\s', '').ToUpperInvariant()
 if ($thumbprint -notmatch '^[0-9A-F]{40}$') {
     throw 'Set CODE_SIGNING_THUMBPRINT to the expected certificate thumbprint.'
