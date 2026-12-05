@@ -21,9 +21,9 @@ Quick-search React popup
           v
 Electron main process
   Controller -> PlaybackQueue
-             -> Library -> Music + playlist JSON + display metadata overrides
+             -> Library -> Music + ID-based Images
              -> ShortcutManager
-             -> Settings + per-library session JSON
+             -> AppDatabase -> hum.sqlite (catalog, playlists, settings, queue, history)
              -> Logger
           |
           | audio instructions / generation-tagged audio events
@@ -64,50 +64,83 @@ must be supplied for public distribution. There are no Linux release targets.
 
 ## Source map
 
-| Module                            | Responsibility                                                    |
-| --------------------------------- | ----------------------------------------------------------------- |
-| `src/shared/contracts.ts`         | Zod schemas, IPC types, commands, shortcuts and search            |
-| `src/main/index.ts`               | Electron lifecycle, windows, dialogs, tray and IPC authorization  |
-| `src/main/controller.ts`          | Serialized commands, playback intent and persistence coordination |
-| `src/main/queue.ts`               | Queue transitions and entry identities                            |
-| `src/main/library.ts`             | Directory layout, metadata scanning, imports and playlists        |
-| `src/main/media.ts`               | Bounded streaming with HTTP byte-range semantics                  |
-| `src/main/storage.ts`             | Validated JSON reads and atomic writes                            |
-| `src/main/shortcuts.ts`           | Transactional global shortcut registration                        |
-| `src/main/logger.ts`              | Local bounded log rotation                                        |
-| `src/preload/index.ts`            | Role-specific renderer capabilities                               |
-| `src/renderer/src/audio.ts`       | Audio element lifecycle and event translation                     |
-| `src/renderer/src/state.tsx`      | Shared React state subscription and command execution             |
-| `src/renderer/src/components.tsx` | Reusable controls, queue, notices, modal and track list           |
-| `src/renderer/src/features`       | Library, playlists, settings, widget and quick-search UI          |
-| `src/renderer/src/theme.css`      | Shared design tokens                                              |
+| Module                            | Responsibility                                                      |
+| --------------------------------- | ------------------------------------------------------------------- |
+| `src/shared/contracts.ts`         | Zod schemas, IPC types, commands, shortcuts and search              |
+| `src/main/index.ts`               | Electron lifecycle, windows, dialogs, tray and IPC authorization    |
+| `src/main/controller.ts`          | Serialized commands, playback intent and persistence coordination   |
+| `src/main/queue.ts`               | Queue transitions and entry identities                              |
+| `src/main/library.ts`             | Directory layout, metadata scanning, imports and playlists          |
+| `src/main/database.ts`            | Versioned SQLite schema, normalized catalog, migrations and history |
+| `src/main/mp3-artwork.ts`         | Front-cover replacement preserving original ID3 frames and audio    |
+| `src/main/media.ts`               | Bounded streaming with HTTP byte-range semantics                    |
+| `src/main/storage.ts`             | Validated legacy JSON reads and atomic JSON utility                 |
+| `src/main/shortcuts.ts`           | Transactional global shortcut registration                          |
+| `src/main/logger.ts`              | Local bounded log rotation                                          |
+| `src/preload/index.ts`            | Role-specific renderer capabilities                                 |
+| `src/renderer/src/audio.ts`       | Audio element lifecycle and event translation                       |
+| `src/renderer/src/state.tsx`      | Shared React state subscription and command execution               |
+| `src/renderer/src/components.tsx` | Reusable controls, queue, notices, modal and track list             |
+| `src/renderer/src/features`       | Library, playlists, settings, widget and quick-search UI            |
+| `src/renderer/src/theme.css`      | Shared design tokens                                                |
 
 ## Data decisions
 
-Playlists are the requested JSON source of truth, not database rows. Settings and
-queue snapshots are small JSON files. The music index is derived and kept in
-memory. SQLite is deliberately not introduced in this foundation: there is no
-authoritative relational data requiring it, and avoiding a native dependency
-keeps Electron packaging simpler. A disposable SQLite metadata/search cache can
-be added behind `Library` if measured collection sizes justify it.
+`hum.sqlite` in the stable Electron user-data directory is authoritative.
+Electron's built-in `node:sqlite` supplies SQLite without another native package.
+Schema versioning uses `PRAGMA user_version`; unknown versions fail rather than
+resetting data. Foreign keys, WAL, a busy timeout and explicit transactions protect
+catalog scans, relational edits and playlist ordering. One main-process connection
+is shared by the controller and libraries, then closed after clean persistence.
+
+Tables: `libraries`, `songs`, `artists`, `song_artists`, `albums`, `images`,
+`playlists`, `playlist_songs`, `song_exclusions`, `documents`, `app_sessions`,
+`playback_logs`. Settings and queue snapshots remain validated versioned aggregate
+documents inside SQLite. Legacy metadata documents retain overrides for files
+that are temporarily absent; materialized song overrides take precedence.
 
 - A track ID is SHA-256 of its Music-relative, slash-normalized path.
 - A queue entry has its own UUID. Duplicate occurrences of a song stay independent.
-- Each playlist has a stable UUID regardless of its JSON filename.
-- Playlist song references are relative paths, preserving portability.
-- Images selected through the app are copied to `Playlists/artwork`.
+- Song primary keys include the library ID, so the same relative path in different
+  libraries cannot collide. Missing/excluded songs are retained for history.
+- Artist/album IDs are stable hashes of library and normalized identity.
+- Each playlist retains its stable UUID during migration.
+- Playlist entries store position, optional song foreign key and relative path;
+  duplicates and unavailable entries survive. Scans link newly available songs.
+- Images use immutable UUID filenames beneath `Images/<entity>/<entity-id>/`;
+  artist/album directory names therefore use their relational IDs. Paths and
+  realpaths remain bounded to the library, including redirected image folders.
 - Queue snapshots are keyed by a hash of the chosen library root.
-- Display title/artist overrides use the same library-root key in a separate
-  `track-metadata` user-data subdirectory. `Library` validates them during scans
-  and saves edits atomically before publishing updated tracks. Editing display
+- Display title/artist/album overrides and exclusions are saved in SQLite before
+  publishing updated tracks. Editing display
   metadata never rewrites audio tags, paths or track IDs, or reloads playback.
-- The same metadata file stores `removedTrackIds`, defaulting to an empty list
-  for older files. Song deletion saves this exclusion before updating the index
+- Legacy `removedTrackIds` migrate to persistent exclusions. Song deletion saves
+  this exclusion before updating the index
   and queue; rescans skip those IDs. It never deletes audio or rewrites playlist
   JSON. Removing the current song advances without recycling it and preserves
   playback intent; removing other songs does not reload playback.
-- Settings, playlist, metadata and session schemas have explicit versions. Future changes
+- Settings, playlist, metadata and queue schemas have explicit versions. Future changes
   must add migrations rather than silently dropping fields or resetting data.
+
+Legacy JSON is read once and left untouched. Playlists are imported transactionally,
+then valid legacy artwork is copied into ID-based image storage. Invalid files
+raise notices and are preserved; SQLite is not dual-written back to JSON.
+Song/album embedded covers are extracted only when that owner has no artwork.
+Song artwork falls back to album and primary artist images in renderer DTOs.
+MP3 writes require an explicit confirmation and preserve raw ID3 frames/audio;
+unsafe tag layouts fail. A temporary file is verified before replacing the original.
+
+Application sessions span library changes and tray-hidden time. A 30-second
+heartbeat updates `last_seen_at`; clean shutdown records `ended_at`. Startup
+closes previously unfinished sessions/plays as interrupted, using the latest
+persisted timestamp rather than falsely extending them through downtime.
+Actual `playing` starts a playback log with library/song/session/playlist foreign
+keys and the queue occurrence ID. Repeated playing events, pause/resume and
+same-occurrence renderer reloads reuse that log. Monotonic elapsed playing time
+excludes pauses, buffering and seek distance; progress checkpoints persist about
+every 15 seconds. Completion, skips, library changes, errors and shutdown finalize
+logs. Playlist deletion nulls the live reference while retaining its historical
+name; song exclusion never destroys its logs.
 
 Quick-search append commands explicitly request end placement after all existing
 entries. Reroll commands, bindings and random generation have been removed.
@@ -199,7 +232,7 @@ library. Keep your library in a trusted, user-controlled directory.
    hum instances.
 
 No background server, network service or plugin framework is required. Potential
-future work includes metadata caching, scan workers, folder watching, album art,
+future work includes scan workers, folder watching, history visualization,
 and richer recommendation strategies. Measure before introducing these layers.
 
 ## Dependency maintenance

@@ -33,6 +33,66 @@ describe('platform title bar', () => {
 });
 
 describe('song list', () => {
+  it('uses relational artwork choices and requires confirmation before writing MP3 artwork', () => {
+    const imageId = crypto.randomUUID();
+    const song = {
+      ...alpha,
+      relativePath: 'Alpha.mp3',
+      artistId: 'artist-id',
+      artistIds: ['artist-id'],
+      albumId: 'album-id',
+      imageId,
+    };
+    createPlayer({ tracks: [song] }).mount(<Library />);
+    cy.get('[aria-label="Play Alpha"]').rightclick();
+    cy.contains('[role="menuitem"]', 'Edit song').click();
+    cy.get('dialog .song-art img').should(
+      'have.attr',
+      'src',
+      `hum://media/image/${imageId}`,
+    );
+    for (const [entity, id] of [
+      ['song', song.id],
+      ['artist', 'artist-id'],
+      ['album', 'album-id'],
+    ] as const) {
+      cy.contains('dialog button', `Choose ${entity} artwork`).click();
+      cy.get('@execute').should('have.been.calledWithExactly', {
+        type: 'chooseEntityImage',
+        entity,
+        id,
+      });
+    }
+    cy.contains('dialog button', 'Write artwork to MP3').click();
+    cy.get('@execute').should('not.have.been.calledWithMatch', {
+      type: 'embedTrackArtwork',
+    });
+    cy.contains('dialog button', 'Cancel writing').click();
+    cy.get('[aria-label="Confirm MP3 artwork"]').should('not.exist');
+    cy.contains('dialog button', 'Write artwork to MP3').click();
+    cy.contains('dialog button', 'Confirm writing MP3 artwork').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'embedTrackArtwork',
+      trackId: song.id,
+    });
+    cy.get('[aria-label="Confirm MP3 artwork"]').should('not.exist');
+  });
+
+  it('keeps artwork errors visible and does not offer MP3 writes for other formats', () => {
+    const player = createPlayer();
+    player.mount(<Library />);
+    cy.get('[aria-label="Play Alpha"]').rightclick();
+    cy.contains('[role="menuitem"]', 'Edit song').click();
+    cy.contains('dialog button', 'Write artwork to MP3').should('not.exist');
+    cy.then(() => player.execute.rejects(new Error('Invalid artwork image')));
+    cy.contains('dialog button', 'Choose song artwork').click();
+    cy.get('dialog [role="alert"]').should(
+      'contain.text',
+      'Invalid artwork image',
+    );
+    cy.contains('dialog button', 'Choose song artwork').should('be.enabled');
+  });
+
   it('plays rows and exposes keyboard and right-click actions without inline controls', () => {
     const player = createPlayer();
     player.mount(<Library />);
@@ -69,6 +129,7 @@ describe('song list', () => {
       trackId: alpha.id,
       title: 'Night drive',
       artist: 'New artist',
+      album: alpha.album,
     });
     cy.get('dialog').should('not.exist');
   });
