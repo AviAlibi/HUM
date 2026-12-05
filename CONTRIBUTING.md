@@ -6,7 +6,8 @@
    `fix/<name>` or `docs/<name>`.
 2. Keep changes scoped to the feature and directly dependent call sites.
 3. Add focused tests for introduced/fixed behavior and update related docs.
-4. Run formatting, tests, typecheck/build, and desktop tests when UI/audio/IPC
+4. Run formatting, unit tests, typecheck/build and headless Cypress UI checks.
+   Run native Electron tests for audio, IPC, window, shortcut or packaging
    changes. Package when dependencies or Electron configuration change.
 5. Push the branch and open a GitHub pull request targeting the repository's base
    branch. Describe behavior, verification and known limitations.
@@ -56,9 +57,34 @@ containing spaces. Revalidate this pin when upstream fixes that regression.
 - Tests use isolated temporary directories and generated silent audio, not
   personal media or machine-specific file paths.
 
-## Desktop test troubleshooting
+## Headless UI tests
 
-Close other development instances before running desktop tests. Global
+`npm.cmd run test:desktop` runs Cypress component tests in headless Microsoft Edge.
+It prints results in the terminal without opening hum windows or taking desktop
+focus. No development server or app instance needs to be started first.
+`npm.cmd run test:desktop:open` opens the Cypress runner only when wanted.
+
+The real React components and styles are mounted behind a typed stub of the
+preload API. The stub records commands and publishes explicitly supplied
+snapshots; it does not duplicate queue, storage or audio logic. Vitest tests
+those main-process behaviors. Cypress does not verify native window geometry,
+global shortcut registration, real audio playback, custom protocols or IPC.
+The existing Playwright suite is retained for those opt-in integration checks.
+
+Cypress stays on 15.x for the existing Vite 7 setup. Headless checks use Edge
+rather than Cypress's deprecated Electron browser. If Edge is not installed,
+install it or run `npx.cmd cypress run --component --headless --browser chrome`
+with an installed supported browser.
+
+Cypress types are isolated in `cypress/tsconfig.json`; `typecheck` checks both
+TypeScript projects. CI runs the headless checks, never the native suite.
+
+## Native desktop test troubleshooting
+
+`npm.cmd run test:desktop:native` explicitly builds and launches the real Electron
+integration tests. This is the command that opens application windows.
+
+Close other development instances before running native desktop tests. Global
 shortcuts can conflict with other software; Settings reports registration
 failures. An interactive desktop is needed for focus-sensitive quick search.
 Do not run the suite against your ordinary user-data directory.

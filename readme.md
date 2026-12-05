@@ -132,10 +132,18 @@ npm.cmd run format:check
 npm.cmd run package
 ```
 
-`test:desktop` builds and launches real Electron windows using isolated temporary
-libraries and silent WAV fixtures. It does not use or change your music library.
-Run it on an interactive Windows desktop and avoid changing window focus during
-the quick-search test. Tests close their app instances and remove their fixtures.
+`test:desktop` runs Cypress UI checks in **headless Microsoft Edge**, with results
+in the terminal and no hum windows appearing on your desktop. It mounts the real
+React UI with a stubbed preload API and synthetic state; it never accesses your
+music library. Edge must be installed. No app or development server needs to be
+started separately. `test:desktop:open` is the optional graphical Cypress runner.
+
+`test:desktop:native` retains the real Electron/Playwright integration suite.
+Run it explicitly when checking actual playback, IPC, custom media protocols,
+global shortcuts or native window behavior. It builds and opens Electron windows
+using isolated temporary libraries and silent WAV fixtures, so it still needs an
+interactive Windows desktop. Tests close their instances and remove their fixtures.
+The ordinary terminal/CI checks do not run this suite.
 
 `package` produces an unsigned Windows NSIS installer in `release`. Windows may
 show SmartScreen warnings for unsigned builds; signing is a release concern, not
