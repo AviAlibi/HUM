@@ -8,6 +8,30 @@ import { createPlayer, tracks } from './player';
 const alpha = tracks[0]!;
 const bravo = tracks[1]!;
 
+describe('platform title bar', () => {
+  for (const platform of ['win32', 'darwin'] as const) {
+    it(`reserves native window-control space on ${platform}`, () => {
+      createPlayer({}, platform).mount(<Library />);
+      cy.get('.app-titlebar').should(($header) => {
+        const header = $header[0]!;
+        const brand = header.querySelector('.brand');
+        if (!brand) throw new Error('Title bar branding is missing.');
+        const bounds = header.getBoundingClientRect();
+        const logo = brand.getBoundingClientRect();
+        const style = getComputedStyle(header);
+        expect(bounds.height).to.equal(52);
+        if (platform === 'darwin') {
+          expect(logo.left - bounds.left).to.be.at.least(88);
+          expect(parseFloat(style.paddingRight)).to.be.lessThan(24);
+        } else {
+          expect(logo.left - bounds.left).to.be.lessThan(24);
+          expect(parseFloat(style.paddingRight)).to.be.at.least(150);
+        }
+      });
+    });
+  }
+});
+
 describe('song list', () => {
   it('plays rows and exposes keyboard and right-click actions without inline controls', () => {
     const player = createPlayer();

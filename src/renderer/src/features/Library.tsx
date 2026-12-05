@@ -47,7 +47,9 @@ export function Library() {
     (track) => track.id === state.current?.trackId,
   );
   return (
-    <div className="app-shell">
+    <div
+      className={`app-shell${window.desktop.platform === 'darwin' ? ' platform-mac' : ''}`}
+    >
       <header className="app-titlebar drag-region">
         <div className="brand">
           <div className="brand-mark">
