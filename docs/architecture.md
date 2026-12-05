@@ -64,27 +64,27 @@ must be supplied for public distribution. There are no Linux release targets.
 
 ## Source map
 
-| Module                               | Responsibility                                                               |
-| ------------------------------------ | ---------------------------------------------------------------------------- |
-| `src/shared/contracts.ts`            | Zod schemas, IPC types, commands, shortcuts and search                       |
-| `src/main/index.ts`                  | Electron lifecycle, windows, dialogs, tray and IPC authorization             |
-| `src/main/controller.ts`             | Serialized commands, playback intent and persistence coordination            |
-| `src/main/queue.ts`                  | Queue transitions and entry identities                                       |
-| `src/main/library.ts`                | Directory layout, metadata scanning, imports and playlists                   |
-| `src/main/database.ts`               | Versioned SQLite schema, normalized catalog, migrations and history          |
-| `src/main/artwork.ts`                | Typed Deezer search, conservative matching and bounded image downloads       |
-| `src/main/media.ts`                  | Bounded streaming with HTTP byte-range semantics                             |
-| `src/main/storage.ts`                | Validated legacy JSON reads and atomic JSON utility                          |
-| `src/main/shortcuts.ts`              | Transactional global shortcut registration                                   |
-| `src/main/logger.ts`                 | Local bounded log rotation                                                   |
-| `src/preload/index.ts`               | Role-specific renderer capabilities                                          |
-| `src/renderer/src/audio.ts`          | Audio element lifecycle and event translation                                |
-| `src/renderer/src/state.tsx`         | Shared React state subscription and command execution                        |
-| `src/renderer/src/MetadataField.tsx` | Local/catalog autocomplete for song title, artist and album                  |
-| `src/renderer/src/components.tsx`    | Reusable controls, queue, modal and track list                               |
-| `src/renderer/src/Toasts.tsx`        | Fixed, accessible notifications with timed information and persistent errors |
-| `src/renderer/src/features`          | Library, playlists, settings, widget and quick-search UI                     |
-| `src/renderer/src/theme.css`         | Shared design tokens                                                         |
+The full directory map, ownership rules and dependency boundaries are in
+[ARCHITECTURE.md](../ARCHITECTURE.md). Key entry points:
+
+| Module                                         | Responsibility                                                         |
+| ---------------------------------------------- | ---------------------------------------------------------------------- |
+| `src/shared/contracts/`                        | Zod schemas, IPC types, commands, shortcuts and search                 |
+| `src/main/index.ts`                            | Electron bootstrap and quit/shutdown lifecycle                         |
+| `src/main/ipc/`                                | IPC handlers and sender authorization                                  |
+| `src/main/app/controller.ts`                   | Serialized commands, playback intent and persistence coordination      |
+| `src/main/app/commands/`                       | Command handlers grouped by domain                                     |
+| `src/main/features/playback/playback-queue.ts` | Queue transitions and entry identities                                 |
+| `src/main/features/library/`                   | Directory layout, metadata scanning, imports and playlists             |
+| `src/main/infrastructure/database/`            | Versioned SQLite schema, repositories, migrations and history          |
+| `src/main/features/artwork/`                   | Typed Deezer search, conservative matching and bounded image downloads |
+| `src/main/protocol/media-response.ts`          | Bounded streaming with HTTP byte-range semantics                       |
+| `src/preload/index.ts`                         | Role-specific renderer capabilities                                    |
+| `src/renderer/src/audio.ts`                    | Audio element lifecycle and event translation                          |
+| `src/renderer/src/app/PlayerProvider.tsx`      | Shared React state subscription and command execution                  |
+| `src/renderer/src/features/`                   | Library, playback, playlists, online songs and settings UI             |
+| `src/renderer/src/windows/`                    | Library, widget and quick-search windows                               |
+| `src/renderer/src/styles/theme.css`            | Shared design tokens                                                   |
 
 ## Data decisions
 
@@ -301,7 +301,8 @@ library. Keep your library in a trusted, user-controlled directory.
 
 1. Add the discriminated command/schema and types in shared contracts.
 2. Implement the transition in the existing domain module.
-3. Connect it in `Controller.execute`; persist authoritative state as appropriate.
+3. Handle it in the matching `src/main/app/commands/*-commands.ts` map; return
+   `persistQueue` when the queue must be saved.
 4. Add a UI control that dispatches the command, not a second implementation.
 5. If useful, add a shortcut action pointing to that same command.
 6. Add focused Vitest tests for transitions and edge cases. Cypress component

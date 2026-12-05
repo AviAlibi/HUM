@@ -72,6 +72,7 @@ See the README for certificate trust, secret setup and non-overwriting publicati
   invariants. Avoid comments that merely repeat the code.
 - Use theme variables and shared components for UI consistency.
 - Never silently recover from corrupt user data or delete source music.
+- Follow the layout and dependency rules in [ARCHITECTURE.md](ARCHITECTURE.md).
 - Unit tests live beside the module. Cross-process tests live in `tests`.
 - Tests use isolated temporary directories and generated silent audio, not
   personal media or machine-specific file paths.
