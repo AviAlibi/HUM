@@ -1,25 +1,21 @@
 import { useState } from 'react';
-import { ImagePlus, ListMusic, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ImagePlus, ListMusic, Plus, Trash2 } from 'lucide-react';
 import {
   mediaUrl,
   searchTracks,
   type Playlist,
 } from '../../../shared/contracts';
 import { usePlayer } from '../state';
-import {
-  EmptyState,
-  IconButton,
-  Modal,
-  SavedIndicator,
-  SearchField,
-} from '../components';
+import { EmptyState, Modal, SavedIndicator, SearchField } from '../components';
 
 function PlaylistEditor({
   playlist,
   onClose,
+  onDelete,
 }: {
   playlist?: Playlist;
   onClose(): void;
+  onDelete?(): void;
 }) {
   const { state, run } = usePlayer();
   const [name, setName] = useState(playlist?.name ?? '');
@@ -118,7 +114,35 @@ function PlaylistEditor({
           )}
         </div>
         <div className="form-footer">
-          <span className="muted">Artwork can be added after saving.</span>
+          {playlist ? (
+            <div className="footer-start">
+              <button
+                type="button"
+                className="button secondary"
+                aria-label={`Change artwork for ${playlist.name}`}
+                onClick={() =>
+                  void run({
+                    type: 'choosePlaylistImage',
+                    playlistId: playlist.id,
+                  })
+                }
+              >
+                <ImagePlus size={14} /> Artwork
+              </button>
+              {onDelete && (
+                <button
+                  type="button"
+                  className="button danger"
+                  aria-label={`Delete ${playlist.name}`}
+                  onClick={onDelete}
+                >
+                  <Trash2 size={14} /> Delete
+                </button>
+              )}
+            </div>
+          ) : (
+            <span className="muted">Artwork can be added after saving.</span>
+          )}
           <button className="button primary" disabled={!name.trim() || saving}>
             {saving ? 'Saving...' : 'Save playlist'}
           </button>
@@ -167,19 +191,16 @@ export function Playlists() {
               ) : (
                 <ListMusic size={45} />
               )}
-              <IconButton
-                label={`Change artwork for ${playlist.name}`}
-                onClick={() =>
-                  void run({
-                    type: 'choosePlaylistImage',
-                    playlistId: playlist.id,
-                  })
-                }
-              >
-                <ImagePlus size={19} />
-              </IconButton>
             </div>
-            <h3>{playlist.name}</h3>
+            <h3>
+              <button
+                type="button"
+                className="playlist-open"
+                onClick={() => setEditing(playlist)}
+              >
+                {playlist.name}
+              </button>
+            </h3>
             <p className="playlist-description muted">
               {playlist.description || 'No description'}
             </p>
@@ -187,36 +208,31 @@ export function Playlists() {
               <span className="muted">{playlist.tracks.length} songs</span>
               <SavedIndicator />
             </div>
-            <div className="playlist-actions">
-              <button
-                className="button secondary"
-                aria-label={`Add ${playlist.name} to queue`}
-                disabled={!playlist.tracks.length}
-                onClick={() =>
-                  void run({ type: 'appendPlaylist', playlistId: playlist.id })
-                }
-              >
-                <Plus size={14} /> Add to queue
-              </button>
-              <IconButton
-                label={`Edit ${playlist.name}`}
-                onClick={() => setEditing(playlist)}
-              >
-                <Pencil size={15} />
-              </IconButton>
-              <IconButton
-                label={`Delete ${playlist.name}`}
-                onClick={() => setDeleting(playlist)}
-              >
-                <Trash2 size={15} />
-              </IconButton>
-            </div>
+            <button
+              type="button"
+              className="button secondary playlist-queue"
+              aria-label={`Add ${playlist.name} to queue`}
+              disabled={!playlist.tracks.length}
+              onClick={() =>
+                void run({ type: 'appendPlaylist', playlistId: playlist.id })
+              }
+            >
+              <Plus size={14} /> Add to queue
+            </button>
           </article>
         ))}
       </div>
       {editing && (
         <PlaylistEditor
-          {...(editing === 'new' ? {} : { playlist: editing })}
+          {...(editing === 'new'
+            ? {}
+            : {
+                playlist: editing,
+                onDelete: () => {
+                  setDeleting(editing);
+                  setEditing(null);
+                },
+              })}
           onClose={() => setEditing(null)}
         />
       )}
