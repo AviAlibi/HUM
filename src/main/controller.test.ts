@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { mkdtemp, rm, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { randomUUID } from 'node:crypto';
 import { Controller, type DesktopPorts } from './controller';
 import type { AudioInstruction } from '../shared/contracts';
 import { makeMusic } from '../../tests/fixtures';
@@ -80,8 +81,12 @@ describe('player commands and audio coordination', () => {
 
   it('routes explicit tail additions after suggestions without interrupting playback', async () => {
     await controller.dispatch({ type: 'playNow', trackId: trackId(0) });
-    await controller.dispatch({ type: 'rerollNext' });
-    const suggested = controller.queue.upcoming[0]!;
+    const suggested = {
+      id: randomUUID(),
+      trackId: trackId(1),
+      source: 'suggestion' as const,
+    };
+    controller.queue.upcoming.push(suggested);
     const remaining = controller.state.tracks.find(
       (track) => track.id !== trackId(0) && track.id !== suggested.trackId,
     )!;

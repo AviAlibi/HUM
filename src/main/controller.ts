@@ -367,11 +367,6 @@ export class Controller {
       case 'clearQueue':
         this.queue.upcoming = [];
         break;
-      case 'rerollNext':
-        this.queue.suggest(
-          this.requireLibrary().tracks.map((track) => track.id),
-        );
-        break;
       case 'seek':
         if (!this.queue.current) return;
         this.state.position = Math.min(command.position, this.state.duration);

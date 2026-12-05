@@ -15,7 +15,7 @@ import {
 } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { makeMusic } from './fixtures';
+import { makeMusic, silentWave } from './fixtures';
 import {
   defaultShortcuts,
   shortcutActions,
@@ -84,6 +84,16 @@ async function selectLibrary(): Promise<void> {
   await expect(
     mainWindow.getByRole('button', { name: 'Queue Alpha' }),
   ).toBeVisible();
+}
+
+async function openQuickSearch(): Promise<void> {
+  const widget = application
+    .windows()
+    .find((page) => page.url().includes('view=widget'));
+  if (!widget) throw new Error('Widget window did not open.');
+  await widget
+    .getByRole('button', { name: 'Quick song search', exact: true })
+    .click();
 }
 
 test('local library, playback, queue, widget, quick search and paused session restoration', async ({}, testInfo) => {
@@ -158,9 +168,7 @@ test('local library, playback, queue, widget, quick search and paused session re
   await widget.screenshot({ path: testInfo.outputPath('widget.png') });
   await mainWindow.screenshot({ path: testInfo.outputPath('library.png') });
 
-  await mainWindow
-    .getByRole('button', { name: 'Add song', exact: true })
-    .click();
+  await openQuickSearch();
   const search = application
     .windows()
     .find((page) => page.url().includes('view=search'))!;
@@ -187,11 +195,10 @@ test('local library, playback, queue, widget, quick search and paused session re
   );
 });
 
-test('quick search appends after suggestions and keeps that order through rerolls', async ({}, testInfo) => {
-  await makeMusic(library, ['Delta']);
+test('quick search appends to the end of the existing queue', async ({}, testInfo) => {
   await selectLibrary();
   await mainWindow.getByRole('button', { name: 'Queue Alpha' }).click();
-  await mainWindow.getByRole('button', { name: 'Reroll suggestion' }).click();
+  await mainWindow.getByRole('button', { name: 'Queue Bravo' }).click();
   const before = await mainWindow.evaluate(() => window.desktop.getState());
   const target = before.tracks.find(
     (track) => !before.upcoming.some((entry) => entry.trackId === track.id),
@@ -202,9 +209,7 @@ test('quick search appends after suggestions and keeps that order through reroll
     .find((page) => page.url().includes('view=search'));
   if (!search) throw new Error('Quick search window did not open.');
 
-  await mainWindow
-    .getByRole('button', { name: 'Add song', exact: true })
-    .click();
+  await openQuickSearch();
   await search
     .getByRole('textbox', { name: 'Search songs' })
     .fill(target.title);
@@ -220,22 +225,14 @@ test('quick search appends after suggestions and keeps that order through reroll
   ]);
   expect(after.current).toBeNull();
 
-  await mainWindow.getByRole('button', { name: 'Reroll suggestion' }).click();
-  const rerolled = await mainWindow.evaluate(() => window.desktop.getState());
-  expect(rerolled.upcoming[0]).toEqual(before.upcoming[0]);
-  expect(rerolled.upcoming[1]?.trackId).not.toBe(before.upcoming[1]?.trackId);
-  expect(rerolled.upcoming[2]).toEqual(after.upcoming[2]);
-
-  await mainWindow
-    .getByRole('button', { name: 'Add song', exact: true })
-    .click();
+  await openQuickSearch();
   await search
     .getByRole('textbox', { name: 'Search songs' })
     .fill(target.title);
   await search.getByRole('option', { name: new RegExp(target.title) }).click();
   await expect(mainWindow.getByTestId('queue-entry')).toHaveCount(4);
   const clicked = await mainWindow.evaluate(() => window.desktop.getState());
-  expect(clicked.upcoming.slice(0, 3)).toEqual(rerolled.upcoming);
+  expect(clicked.upcoming.slice(0, 3)).toEqual(after.upcoming);
   expect(clicked.upcoming[3]?.trackId).toBe(target.id);
 });
 
@@ -394,9 +391,7 @@ test('persists rebindable shortcuts and places quick search on the pointer displ
     globalShortcut.isRegistered('Control+Alt+J'),
   );
   expect(registered).toBe(true);
-  await mainWindow
-    .getByRole('button', { name: 'Add song', exact: true })
-    .click();
+  await openQuickSearch();
   const onDisplay = await application.evaluate(({ BrowserWindow, screen }) => {
     const search = BrowserWindow.getAllWindows().find((win) =>
       win.webContents.getURL().includes('view=search'),
@@ -477,13 +472,41 @@ test('hum branding preserves legacy preferences and remains usable at minimum wi
   await expect(
     mainWindow.getByRole('button', { name: 'Quick search', exact: true }),
   ).toHaveCount(0);
-  const addBounds = await mainWindow
-    .getByRole('button', { name: 'Add song', exact: true })
+  await expect(
+    mainWindow.getByRole('button', { name: 'Add song', exact: true }),
+  ).toHaveCount(0);
+  await expect(mainWindow.getByRole('button', { name: /Reroll/ })).toHaveCount(
+    0,
+  );
+  const clearBounds = await mainWindow
+    .getByRole('button', { name: 'Clear upcoming queue', exact: true })
     .boundingBox();
   const widgetBounds = await mainWindow
     .getByRole('button', { name: 'Show / hide widget', exact: true })
     .boundingBox();
-  expect(widgetBounds!.y).toBeGreaterThan(addBounds!.y);
+  expect(widgetBounds!.y + widgetBounds!.height / 2).toBeCloseTo(
+    clearBounds!.y + clearBounds!.height / 2,
+    0,
+  );
+  const sidebar = mainWindow.locator('.sidebar');
+  await expect(
+    sidebar.getByRole('button', { name: 'Rescan', exact: true }),
+  ).toBeVisible();
+  await expect(
+    sidebar.getByRole('button', { name: 'Import music', exact: true }),
+  ).toBeVisible();
+  expect(
+    await mainWindow.evaluate(() => {
+      if (!('windowControlsOverlay' in navigator)) return false;
+      const overlay = navigator.windowControlsOverlay;
+      return (
+        typeof overlay === 'object' &&
+        overlay !== null &&
+        'visible' in overlay &&
+        overlay.visible === true
+      );
+    }),
+  ).toBe(true);
   await expect(mainWindow.locator('.brand .wordmark')).toHaveText('hum');
   const widget = application
     .windows()
@@ -592,4 +615,105 @@ test('edits song titles and artists from the list without changing files or queu
     'Bravo.wav',
     'Charlie.wav',
   ]);
+});
+
+test('confirms queue clearing in both views without stopping the current track', async ({}, testInfo) => {
+  await selectLibrary();
+  await mainWindow.getByRole('button', { name: 'Play Alpha' }).click();
+  await mainWindow.getByRole('button', { name: 'Queue Bravo' }).click();
+  await mainWindow.getByRole('button', { name: 'Queue Charlie' }).click();
+  const before = await mainWindow.evaluate(() => window.desktop.getState());
+  await mainWindow
+    .getByRole('button', { name: 'Clear upcoming queue' })
+    .click();
+  const confirmation = mainWindow.getByRole('dialog', { name: 'Clear queue?' });
+  await expect(confirmation).toBeVisible();
+  await confirmation
+    .getByRole('button', { name: 'Cancel', exact: true })
+    .click();
+  await expect(mainWindow.getByTestId('queue-entry')).toHaveCount(2);
+  const widget = application
+    .windows()
+    .find((page) => page.url().includes('view=widget'));
+  if (!widget) throw new Error('Widget window did not open.');
+  await widget.getByRole('button', { name: 'Expand widget' }).click();
+  await widget.getByRole('button', { name: 'Clear upcoming queue' }).click();
+  await expect(
+    widget.getByRole('dialog', { name: 'Clear queue?' }),
+  ).toBeVisible();
+  await widget.getByRole('dialog').press('Escape');
+  await expect(mainWindow.getByTestId('queue-entry')).toHaveCount(2);
+  await mainWindow
+    .getByRole('button', { name: 'Clear upcoming queue' })
+    .click();
+  await mainWindow.screenshot({
+    path: testInfo.outputPath('hum-clear-confirmation.png'),
+  });
+  await confirmation
+    .getByRole('button', { name: 'Clear queue', exact: true })
+    .click();
+  await expect(mainWindow.getByTestId('queue-entry')).toHaveCount(0);
+  const after = await mainWindow.evaluate(() => window.desktop.getState());
+  expect(after.current).toEqual(before.current);
+  expect(after.playbackId).toBe(before.playbackId);
+});
+
+test('shows a scanning modal until a rescan completes', async () => {
+  const wave = silentWave(0.1);
+  await Promise.all(
+    Array.from({ length: 300 }, (_, index) =>
+      writeFile(join(library, 'Music', `Scan-${index}.wav`), wave),
+    ),
+  );
+  await selectLibrary();
+  await mainWindow.getByRole('button', { name: 'Rescan', exact: true }).click();
+  const scanning = mainWindow.getByRole('dialog', { name: 'Scanning music' });
+  await expect(scanning).toBeVisible();
+  await expect(scanning.getByRole('button')).toHaveCount(0);
+  await expect(scanning).toHaveCount(0);
+  await expect(
+    mainWindow.getByRole('button', { name: 'Rescan', exact: true }),
+  ).toBeEnabled();
+  expect(
+    (await mainWindow.evaluate(() => window.desktop.getState())).tracks,
+  ).toHaveLength(303);
+});
+
+test('header divider stays below native window controls when restored and maximized', async () => {
+  const nativeWindow = await application.browserWindow(mainWindow);
+  for (const maximized of [false, true, false]) {
+    await nativeWindow.evaluate((window, maximize) => {
+      if (maximize) window.maximize();
+      else window.unmaximize();
+    }, maximized);
+    await expect
+      .poll(() => nativeWindow.evaluate((window) => window.isMaximized()))
+      .toBe(maximized);
+    await expect
+      .poll(() =>
+        mainWindow.evaluate(() => {
+          const header = document.querySelector('.app-titlebar');
+          if (!header || !('windowControlsOverlay' in navigator))
+            throw new Error('Window controls overlay is unavailable.');
+          const overlay = navigator.windowControlsOverlay;
+          if (
+            typeof overlay !== 'object' ||
+            overlay === null ||
+            !('getTitlebarAreaRect' in overlay) ||
+            typeof overlay.getTitlebarAreaRect !== 'function'
+          ) {
+            throw new Error('Window controls geometry is unavailable.');
+          }
+          const controls: unknown = overlay.getTitlebarAreaRect();
+          if (!(controls instanceof DOMRect) || controls.height <= 0)
+            throw new Error('Invalid window controls rectangle.');
+          const border = parseFloat(getComputedStyle(header).borderBottomWidth);
+          if (border <= 0) throw new Error('Header divider is missing.');
+          return (
+            header.getBoundingClientRect().bottom - border - controls.bottom
+          );
+        }),
+      )
+      .toBeGreaterThanOrEqual(0);
+  }
 });
