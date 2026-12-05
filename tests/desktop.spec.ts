@@ -120,6 +120,113 @@ async function openQuickSearch(): Promise<void> {
     .click();
 }
 
+test('Quick Add returns to another app and preserves its typing caret', async () => {
+  await selectLibrary();
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      (entry): entry is [string, string] => entry[1] !== undefined,
+    ),
+  );
+  delete env['ELECTRON_RUN_AS_NODE'];
+  const editorApp = await electron.launch({
+    args: [
+      join(process.cwd(), 'tests', 'focus-fixture.cjs'),
+      join(temporary, 'editor-profile'),
+    ],
+    env,
+  });
+  try {
+    const editor = await editorApp.firstWindow();
+    const input = editor.getByRole('textbox', { name: 'Editor' });
+    await expect(input).toHaveValue('before after');
+    const editorWindow = await editorApp.browserWindow(editor);
+    for (const action of ['add', 'escape', 'close', 'toggle'] as const) {
+      await editorApp.evaluate(({ app, BrowserWindow }) => {
+        app.focus({ steal: true });
+        BrowserWindow.getAllWindows()[0]!.focus();
+      });
+      await input.evaluate((element: HTMLInputElement) => {
+        element.focus();
+        element.setSelectionRange(7, 7);
+      });
+      await expect
+        .poll(() => editorWindow.evaluate((window) => window.isFocused()))
+        .toBe(true);
+      await mainWindow.evaluate(() =>
+        window.desktop.execute({ type: 'openSearch' }),
+      );
+      const search = application
+        .windows()
+        .find((page) => page.url().includes('view=search'));
+      if (!search) throw new Error('Quick Add window did not open.');
+      const searchWindow = await application.browserWindow(search);
+      await expect
+        .poll(() => searchWindow.evaluate((window) => window.isFocused()))
+        .toBe(true);
+      if (action === 'add') {
+        await search
+          .getByRole('textbox', { name: 'Search songs' })
+          .fill('Charlie');
+        await search
+          .getByRole('textbox', { name: 'Search songs' })
+          .press('Enter');
+        await expect(mainWindow.getByTestId('queue-entry')).toHaveCount(1);
+      } else if (action === 'escape') {
+        await search
+          .getByRole('textbox', { name: 'Search songs' })
+          .press('Escape');
+      } else if (action === 'close') {
+        await search
+          .getByRole('button', { name: 'Close quick search' })
+          .click();
+      } else {
+        await mainWindow.evaluate(() =>
+          window.desktop.execute({ type: 'openSearch' }),
+        );
+      }
+      await expect
+        .poll(() => editorWindow.evaluate((window) => window.isFocused()))
+        .toBe(true);
+      await expect
+        .poll(() => searchWindow.evaluate((window) => window.isVisible()))
+        .toBe(false);
+      expect(
+        await input.evaluate((element: HTMLInputElement) => ({
+          focused: document.activeElement === element,
+          start: element.selectionStart,
+          end: element.selectionEnd,
+        })),
+      ).toEqual({ focused: true, start: 7, end: 7 });
+    }
+    await input.press('x');
+    await expect(input).toHaveValue('before xafter');
+    await mainWindow.evaluate(() =>
+      window.desktop.execute({ type: 'openSearch' }),
+    );
+    await application.evaluate(({ app, BrowserWindow }) => {
+      app.focus({ steal: true });
+      BrowserWindow.getAllWindows()
+        .find((window) => window.webContents.getURL().includes('view=library'))!
+        .focus();
+    });
+    const libraryWindow = await application.browserWindow(mainWindow);
+    await expect
+      .poll(() => libraryWindow.evaluate((window) => window.isFocused()))
+      .toBe(true);
+    await mainWindow.evaluate(() =>
+      window.desktop.execute({ type: 'closeSearch' }),
+    );
+    expect(await editorWindow.evaluate((window) => window.isFocused())).toBe(
+      false,
+    );
+    expect(await libraryWindow.evaluate((window) => window.isFocused())).toBe(
+      true,
+    );
+  } finally {
+    await editorApp.close();
+  }
+});
+
 test('local library, playback, queue, widget, quick search and paused session restoration', async ({}, testInfo) => {
   expect(await application.evaluate(({ app }) => app.getPath('userData'))).toBe(
     data,
