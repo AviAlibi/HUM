@@ -546,18 +546,6 @@ nav button span {
   font-style: normal;
   margin-left: 5px;
 }
-.queue-footer {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  padding-top: 17px;
-  border-top: 1px solid var(--border);
-  margin-top: 13px;
-  align-items: stretch;
-}
-.queue-footer > .text-button {
-  justify-content: center;
-}
 .empty-state {
   padding: 60px 15px;
   text-align: center;
@@ -983,15 +971,6 @@ nav button span {
   padding: 5px 8px;
   font-size: 10px;
   margin-bottom: 2px;
-}
-.widget-queue .queue-footer {
-  flex-direction: row;
-  align-items: center;
-  justify-content: space-between;
-}
-.widget-queue .queue-footer .button {
-  font-size: 11px;
-  padding: 7px;
 }
 .quick-search {
   height: 100vh;
