@@ -169,6 +169,7 @@ describe('local library', () => {
     expect(await readFile(path)).toEqual(original);
   });
 
+  // Scanning and durable catalog writes can exceed 5s on hosted macOS runners.
   it('rejects invalid artwork without changing originals or database references', async () => {
     await makeMusic(library.root);
     await library.scan();
@@ -185,7 +186,7 @@ describe('local library', () => {
     expect(
       await readFile(join(library.musicDirectory, track.relativePath)),
     ).toEqual(original);
-  });
+  }, 15_000);
 
   it('rolls back failed artwork persistence and rejects image-folder junction escapes', async () => {
     await makeMusic(library.root);
