@@ -115,7 +115,7 @@ export function QuickSearch({
         placeholder="What do you want to hear?"
       />
       <div className="quick-results" role="listbox" aria-label="Search results">
-        {online.visible && (
+        {online.visible && results.length > 0 && (
           <h3 className="search-results-heading">In your library</h3>
         )}
         {results.map((track, index) => (
@@ -136,13 +136,11 @@ export function QuickSearch({
             <Plus size={17} />
           </button>
         ))}
-        {!results.length && (
+        {!results.length && !online.visible && (
           <EmptyState
             title={
               state?.settings.libraryRoot
-                ? online.visible
-                  ? 'No local matches'
-                  : 'No songs found'
+                ? 'No songs found'
                 : 'Choose a music directory first'
             }
           >
@@ -154,7 +152,10 @@ export function QuickSearch({
           </EmptyState>
         )}
         {online.visible && (
-          <section className="online-songs" aria-label="Online songs">
+          <section
+            className={`online-songs${results.length ? '' : ' online-only'}`}
+            aria-label="Online songs"
+          >
             <h3 className="search-results-heading">
               Online matches <small>Deezer catalog</small>
             </h3>
