@@ -1,4 +1,11 @@
-import { ChevronDown, ChevronUp, ExternalLink, Search, X } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronUp,
+  Download,
+  ExternalLink,
+  Search,
+  X,
+} from 'lucide-react';
 import { useState } from 'react';
 import { SongArt } from '@renderer/features/library';
 import { PlaybackControls, QueuePanel } from '@renderer/features/playback';
@@ -21,6 +28,10 @@ export function Widget() {
     state.status === 'playing' &&
     state.duration > 0 &&
     state.duration - state.position <= 12;
+  const downloadLabel =
+    state.activeDownloads === 1
+      ? 'Downloading a song'
+      : `Downloading ${state.activeDownloads} songs`;
   return (
     <div className={`widget ${expanded ? 'expanded' : ''}`}>
       <div className="widget-header drag-region">
@@ -69,20 +80,32 @@ export function Widget() {
         <SongArt {...(current ? { track: current } : {})} />
         <div className="track-copy">
           <strong>{current?.title ?? 'Nothing playing'}</strong>
-          <span>
-            {current?.artist ?? 'Add a song to get started'}
-            {state.status === 'error' ? ' · Playback error' : ''}
-          </span>
+          <div className="widget-song-meta">
+            <span className="widget-artist">
+              {current?.artist ?? 'Add a song to get started'}
+              {state.status === 'error' ? ' · Playback error' : ''}
+            </span>
+            {state.activeDownloads > 0 && (
+              <span
+                className="widget-download-indicator"
+                role="status"
+                aria-label={downloadLabel}
+                title={downloadLabel}
+              >
+                <Download size={12} />
+              </span>
+            )}
+            <div
+              className={`up-next-flash ${endingSoon ? 'flashing' : ''}`}
+              aria-live="polite"
+            >
+              <span>Up next</span>
+              <strong>{next?.title ?? 'No queued songs'}</strong>
+            </div>
+          </div>
         </div>
       </div>
       <PlaybackControls compact />
-      <div
-        className={`up-next-flash ${endingSoon ? 'flashing' : ''}`}
-        aria-live="polite"
-      >
-        <span>Up next</span>
-        <strong>{next?.title ?? 'No queued songs'}</strong>
-      </div>
       {expanded && (
         <>
           <QueuePanel widget />

@@ -41,11 +41,24 @@
   align-items: center;
   gap: 12px;
 }
-.widget-song .track-copy strong {
+.widget-song .track-copy > strong {
   font-size: 14px;
 }
-.widget-song .track-copy > span {
+.widget-song-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin-top: 3px;
+}
+.widget-artist {
+  flex: 1;
+  min-width: 0;
+  color: var(--muted);
   font-size: 11px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .widget .playback-controls {
   flex: none;
@@ -65,12 +78,26 @@
   width: 14px;
   height: 14px;
 }
+.widget-download-indicator {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--accent);
+  animation: download-blink 1.2s ease-in-out infinite;
+}
+@keyframes download-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
 .up-next-flash {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
+  min-width: 0;
+  max-width: 60%;
+  padding: 1px 4px;
   font-size: 9px;
-  margin: 9px 0 1px;
   color: var(--muted);
   flex-shrink: 0;
   border-radius: 4px;
@@ -81,10 +108,11 @@
   letter-spacing: 1.3px;
   white-space: nowrap;
 }
-.up-next-flash > strong {
+.widget-song .up-next-flash > strong {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  font-size: 9px;
   font-weight: 400;
 }
 .up-next-flash.flashing {

@@ -41,6 +41,7 @@ export function createPlayer(
     playbackId: 1,
     busy: false,
     artworkBusy: false,
+    activeDownloads: 0,
     notices: [],
     ...overrides,
   };
@@ -79,11 +80,11 @@ export function createPlayer(
       state = next;
       for (const listener of listeners) listener(next);
     },
-    mount(component: ReactNode) {
+    mount(component: ReactNode, options: { hideToasts?: boolean } = {}) {
       return cy.window().then((window) => {
         window.desktop = api;
         window.searchFocus = { subscribe: () => () => {} };
-        return mount(<PlayerProvider>{component}</PlayerProvider>);
+        return mount(<PlayerProvider {...options}>{component}</PlayerProvider>);
       });
     },
   };

@@ -5,7 +5,14 @@ import { PlayerContext } from '@renderer/shared/hooks/usePlayer';
 import { Toasts } from './Toasts';
 
 /** Subscribes to main-process state and exposes it with command dispatch. */
-export function PlayerProvider({ children }: { children: ReactNode }) {
+export function PlayerProvider({
+  children,
+  hideToasts = false,
+}: {
+  children: ReactNode;
+  /** The compact widget shows a download indicator instead of toasts. */
+  hideToasts?: boolean;
+}) {
   const [state, setState] = useState<AppState | null>(null);
   const [localNotices, setLocalNotices] = useState<AppState['notices']>([]);
   const report = useCallback((failure: unknown) => {
@@ -100,11 +107,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   return (
     <PlayerContext.Provider value={{ state, run, reportError: report }}>
       {children}
-      <Toasts
-        notices={notices}
-        busy={state?.busy ?? false}
-        onDismiss={dismiss}
-      />
+      {!hideToasts && (
+        <Toasts
+          notices={notices}
+          busy={state?.busy ?? false}
+          onDismiss={dismiss}
+        />
+      )}
     </PlayerContext.Provider>
   );
 }

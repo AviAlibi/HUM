@@ -3,6 +3,11 @@ import { errorMessage } from '@shared/utils/error-message';
 import { report, runtime } from '@main/desktop/desktop-runtime';
 import { captureForeground } from './foreground';
 import { resizeWindow } from './window-resize';
+import {
+  collapsedWidgetHeight,
+  expandedWidgetHeight,
+  widgetWidth,
+} from './widget-size';
 
 export function showLibrary(): void {
   const library = runtime.windows.library;
@@ -71,16 +76,22 @@ export async function expandWidget(expanded: boolean): Promise<void> {
   const widget = runtime.windows.widget;
   if (!widget) return;
   const display = screen.getDisplayMatching(widget.getBounds());
-  const height = Math.min(expanded ? 590 : 176, display.workArea.height);
+  const height = Math.min(
+    expanded ? expandedWidgetHeight : collapsedWidgetHeight,
+    display.workArea.height,
+  );
   const bounds = widget.getBounds();
   await resizeWindow(
     widget,
     {
-      width: 390,
+      width: widgetWidth,
       height,
       x: Math.max(
         display.workArea.x,
-        Math.min(bounds.x, display.workArea.x + display.workArea.width - 390),
+        Math.min(
+          bounds.x,
+          display.workArea.x + display.workArea.width - widgetWidth,
+        ),
       ),
       y: Math.max(
         display.workArea.y,
