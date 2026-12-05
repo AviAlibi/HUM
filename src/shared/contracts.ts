@@ -93,18 +93,32 @@ export const queueEntrySchema = z.object({
   source: z.enum(['manual', 'suggestion']),
 });
 export type QueueEntry = z.infer<typeof queueEntrySchema>;
+const playlistPlaybackSchema = z.object({
+  playlistId: z.uuid(),
+  entries: z
+    .array(
+      queueEntrySchema.extend({
+        playlistIndex: z.number().int().nonnegative(),
+      }),
+    )
+    .min(1),
+  shuffled: z.boolean(),
+});
+export type PlaylistPlayback = z.infer<typeof playlistPlaybackSchema>;
 export const sessionSchema = z.object({
   version: z.literal(1),
   loopQueue: z.boolean().default(false),
   current: queueEntrySchema.nullable(),
   upcoming: z.array(queueEntrySchema),
   position: z.number().nonnegative(),
+  playlistPlayback: playlistPlaybackSchema.optional(),
 });
 export type Session = z.infer<typeof sessionSchema>;
 export type PlaybackStatus =
   'idle' | 'loading' | 'playing' | 'paused' | 'error';
 export interface AppState {
   loopQueue: boolean;
+  playlistPlayback: PlaylistPlayback | null;
   settings: Settings;
   tracks: Track[];
   playlists: Playlist[];
@@ -162,6 +176,18 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('choosePlaylistImage'), playlistId: z.uuid() }),
   z.object({ type: z.literal('deletePlaylist'), playlistId: z.uuid() }),
   z.object({ type: z.literal('appendPlaylist'), playlistId: z.uuid() }),
+  z.object({
+    type: z.literal('playPlaylist'),
+    playlistId: z.uuid(),
+    startIndex: z.number().int().nonnegative().optional(),
+    shuffle: z.boolean().optional(),
+    loop: z.boolean().optional(),
+  }),
+  z.object({
+    type: z.literal('setPlaylistShuffle'),
+    playlistId: z.uuid(),
+    enabled: z.boolean(),
+  }),
   z.object({
     type: z.literal('addTrackToPlaylist'),
     playlistId: z.uuid(),
