@@ -42,9 +42,32 @@ export function silentMp3(): Buffer {
   return data;
 }
 
-export function mp3AudioBytes(mp3: Buffer): Buffer {
-  const tagSize = mp3
-    .subarray(6, 10)
-    .reduce((size, byte) => size * 128 + byte, 0);
-  return mp3.subarray(10 + tagSize);
+export function taggedMp3(): Buffer {
+  const fields: [string, Buffer][] = [
+    ['TIT2', Buffer.from('\0Tagged song', 'latin1')],
+    ['TPE1', Buffer.from('\0Shared artist', 'latin1')],
+    ['TALB', Buffer.from('\0Shared album', 'latin1')],
+    [
+      'APIC',
+      Buffer.concat([
+        Buffer.from('\0image/png\0\x03Cover\0', 'latin1'),
+        tinyPng,
+      ]),
+    ],
+  ];
+  const body = Buffer.concat(
+    fields.map(([id, data]) => {
+      const frame = Buffer.alloc(10 + data.length);
+      frame.write(id, 0);
+      frame.writeUInt32BE(data.length, 4);
+      data.copy(frame, 10);
+      return frame;
+    }),
+  );
+  const header = Buffer.alloc(10);
+  header.write('ID3', 0);
+  header[3] = 3;
+  for (let index = 0; index < 4; index++)
+    header[6 + index] = (body.length >>> (7 * (3 - index))) & 127;
+  return Buffer.concat([header, body, silentMp3()]);
 }

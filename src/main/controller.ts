@@ -11,6 +11,8 @@ import {
   type Playlist,
   type PlaybackProgress,
   type ShortcutAction,
+  type Track,
+  type MetadataSuggestionQuery,
 } from '../shared/contracts';
 import { Library } from './library';
 import { Logger } from './logger';
@@ -18,6 +20,13 @@ import { PlaybackQueue } from './queue';
 import { readJson, errorMessage } from './storage';
 import { AppDatabase } from './database';
 import type { ShortcutManager } from './shortcuts';
+import { ArtworkClient, validateArtworkPage } from './artwork';
+import { z } from 'zod';
+
+const artworkRetrySchema = z.object({
+  signature: z.string(),
+  retryAt: z.number(),
+});
 
 export interface DesktopPorts {
   publish(state: AppState): void;
@@ -32,6 +41,7 @@ export interface DesktopPorts {
   openSearch(): void;
   closeSearch(): void;
   openFolder(path: string): Promise<void>;
+  openExternal(url: string): Promise<void>;
   quit(): void;
 }
 
@@ -57,6 +67,7 @@ export class Controller {
     duration: 0,
     playbackId: 0,
     busy: false,
+    artworkBusy: false,
     notices: [],
   };
   private tail: Promise<unknown> = Promise.resolve();
@@ -66,6 +77,9 @@ export class Controller {
   private appSessionId: string | null = null;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private closed = false;
+  private artworkJob: { abort: AbortController; library: Library } | null =
+    null;
+  private artworkTask: Promise<void> = Promise.resolve();
   private activePlay: {
     id: string;
     entryId: string;
@@ -76,6 +90,7 @@ export class Controller {
   constructor(
     private dataDirectory: string,
     private ports: DesktopPorts,
+    private artwork = new ArtworkClient(),
   ) {
     this.logger = new Logger(join(dataDirectory, 'logs'));
     this.database = new AppDatabase(join(dataDirectory, 'hum.sqlite'));
@@ -200,6 +215,7 @@ export class Controller {
       return;
     }
     this.state.busy = true;
+    this.cancelArtwork();
     this.publish();
     try {
       const library = new Library(
@@ -245,6 +261,8 @@ export class Controller {
       if (this.queue.current)
         await this.loadCurrent(false, session?.position ?? 0);
       await this.saveSession();
+      if (this.state.settings.automaticArtwork)
+        this.startArtwork(undefined, true);
       this.logger.write(
         'info',
         `Loaded library: ${root} (${library.tracks.length} songs)`,
@@ -319,6 +337,172 @@ export class Controller {
     this.state.images = this.database.images(library.libraryId);
   }
 
+  private cancelArtwork(): void {
+    this.artworkJob?.abort.abort();
+    this.artworkJob = null;
+    this.state.artworkBusy = false;
+  }
+
+  async suggestMetadata(query: MetadataSuggestionQuery, signal: AbortSignal) {
+    if (this.closed) throw new Error('The player has shut down.');
+    return this.artwork.suggest(query, signal);
+  }
+
+  private needsArtwork(
+    library: Library,
+    track: Track,
+    replaceLocal = false,
+  ): boolean {
+    const image =
+      this.database.imageFor(library.libraryId, 'song', track.id) ??
+      (track.albumId
+        ? this.database.imageFor(library.libraryId, 'album', track.albumId)
+        : null);
+    return !image || (replaceLocal && image.provider !== 'deezer');
+  }
+
+  private startArtwork(trackId?: string, automatic = false): void {
+    const library = this.requireLibrary();
+    const replaceLocal = !!trackId && !automatic;
+    if (this.artworkJob)
+      throw new Error(
+        'Artwork lookup is already running. Cancel it before starting another.',
+      );
+    const artists = new Map(
+      this.database
+        .artists(library.libraryId)
+        .map((artist) => [artist.id, artist.name]),
+    );
+    const selected = trackId
+      ? library.tracks.filter((track) => track.id === trackId)
+      : library.tracks;
+    if (trackId && !selected.length) throw new Error('Song not found.');
+    if (trackId && selected[0]?.artist === 'Unknown artist')
+      throw new Error('Set the song artist before finding artwork.');
+    const tracks = selected
+      .filter(
+        (track) =>
+          track.artist !== 'Unknown artist' &&
+          this.needsArtwork(library, track, replaceLocal),
+      )
+      .map((track) => ({
+        track,
+        artist: artists.get(track.artistId ?? '') ?? track.artist,
+      }))
+      .filter(({ track, artist }) => {
+        if (!automatic) return true;
+        const retry = this.database.read(
+          `artwork-retry:${library.libraryId}:${track.id}`,
+          artworkRetrySchema,
+        );
+        return (
+          !retry ||
+          retry.signature !==
+            JSON.stringify([
+              'plain-search',
+              track.title,
+              artist,
+              track.album,
+              track.duration,
+            ]) ||
+          retry.retryAt <= Date.now()
+        );
+      });
+    if (!tracks.length) return;
+    const job = { abort: new AbortController(), library, replaceLocal };
+    this.artworkJob = job;
+    this.state.artworkBusy = true;
+    this.artworkTask = this.populateArtwork(job, tracks)
+      .catch((error) => {
+        if (!job.abort.signal.aborted)
+          return this.serial(async () => {
+            if (this.artworkJob === job && !this.closed) this.report(error);
+          });
+      })
+      .finally(() =>
+        this.serial(async () => {
+          if (this.artworkJob !== job || this.closed) return;
+          this.artworkJob = null;
+          this.state.artworkBusy = false;
+          this.publish();
+        }),
+      );
+  }
+
+  private async populateArtwork(
+    job: { abort: AbortController; library: Library; replaceLocal: boolean },
+    tracks: { track: Track; artist: string }[],
+  ): Promise<void> {
+    const { library, abort, replaceLocal } = job;
+    let unmatched = 0;
+    for (const { track, artist } of tracks) {
+      abort.signal.throwIfAborted();
+      if (!this.needsArtwork(library, track, replaceLocal)) continue;
+      const match = await this.artwork.find({ ...track, artist }, abort.signal);
+      abort.signal.throwIfAborted();
+      const image = match?.albumImage
+        ? await this.artwork.download(
+            match.albumImage,
+            'album',
+            match.albumId,
+            abort.signal,
+          )
+        : null;
+      await this.serial(async () => {
+        if (
+          this.closed ||
+          this.artworkJob !== job ||
+          abort.signal.aborted ||
+          this.library !== library
+        )
+          return;
+        const current = library.tracks.find((song) => song.id === track.id);
+        if (
+          !current ||
+          current.title !== track.title ||
+          current.artistId !== track.artistId ||
+          current.albumId !== track.albumId ||
+          current.imageId !== track.imageId ||
+          !this.needsArtwork(library, current, replaceLocal)
+        )
+          return;
+        if (!image) {
+          unmatched++;
+          this.database.write(
+            `artwork-retry:${library.libraryId}:${track.id}`,
+            {
+              signature: JSON.stringify([
+                'plain-search',
+                track.title,
+                artist,
+                track.album,
+                track.duration,
+              ]),
+              retryAt: Date.now() + 24 * 60 * 60 * 1000,
+            },
+          );
+        } else
+          await library.storeOnlineImage(
+            'song',
+            track.id,
+            image,
+            replaceLocal ? (track.imageId ?? undefined) : undefined,
+          );
+        this.refreshLibraryState();
+        this.publish();
+      });
+    }
+    await this.serial(async () => {
+      if (this.closed || this.artworkJob !== job || abort.signal.aborted)
+        return;
+      if (unmatched)
+        this.notice(
+          `No matching cover found for ${unmatched} song(s).`,
+          'error',
+        );
+    });
+  }
+
   private accumulateListening(): void {
     if (this.activePlay && this.activePlay.listeningSince !== null) {
       const current = performance.now();
@@ -383,6 +567,7 @@ export class Controller {
 
   private async rescan(): Promise<void> {
     const library = this.requireLibrary();
+    this.cancelArtwork();
     this.state.busy = true;
     this.publish();
     try {
@@ -400,6 +585,8 @@ export class Controller {
           'error',
         );
       await this.saveSession();
+      if (this.state.settings.automaticArtwork)
+        this.startArtwork(undefined, true);
     } finally {
       this.state.busy = false;
       this.publish();
@@ -422,6 +609,31 @@ export class Controller {
         this.refreshLibraryState();
         return;
       }
+      case 'findArtwork':
+        this.startArtwork(command.trackId);
+        return;
+      case 'cancelArtwork':
+        this.cancelArtwork();
+        return;
+      case 'setAutomaticArtwork':
+        await this.saveSettings({
+          ...this.state.settings,
+          automaticArtwork: command.enabled,
+        });
+        if (!command.enabled) this.cancelArtwork();
+        else if (this.library && !this.artworkJob)
+          this.startArtwork(undefined, true);
+        return;
+      case 'openArtworkSource': {
+        const image = this.database.image(
+          this.requireLibrary().libraryId,
+          command.imageId,
+        );
+        if (image?.provider !== 'deezer' || !image.sourcePage)
+          throw new Error('This image has no online artwork source.');
+        await this.ports.openExternal(validateArtworkPage(image.sourcePage));
+        return;
+      }
       case 'chooseEntityImage': {
         const path = await this.ports.chooseImage();
         if (path) {
@@ -434,11 +646,6 @@ export class Controller {
         }
         return;
       }
-      case 'embedTrackArtwork':
-        await this.requireLibrary().embedTrackArtwork(command.trackId);
-        this.refreshLibraryState();
-        this.notice('Artwork written to the MP3 file.');
-        return;
       case 'removeTrack': {
         const library = this.requireLibrary();
         await library.removeTrack(command.trackId);
@@ -762,6 +969,7 @@ export class Controller {
     if (this.closed) return Promise.resolve();
     return this.serial(async () => {
       if (this.closed) return;
+      this.cancelArtwork();
       if (!this.appSessionId) {
         this.database.close();
         this.closed = true;
@@ -775,6 +983,6 @@ export class Controller {
       this.database.close();
       this.closed = true;
       this.logger.write('info', 'Player closed.');
-    });
+    }).then(() => this.artworkTask);
   }
 }

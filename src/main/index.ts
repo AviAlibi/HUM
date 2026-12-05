@@ -20,6 +20,8 @@ import { ShortcutManager } from './shortcuts';
 import {
   audioEventSchema,
   commandSchema,
+  metadataSuggestionQuerySchema,
+  type MetadataSuggestionResult,
   type AppState,
 } from '../shared/contracts';
 import { errorMessage } from './storage';
@@ -57,6 +59,7 @@ let tray: Tray | null = null;
 let quitting = false;
 let shutdownStarted = false;
 let savePositionTimer: ReturnType<typeof setTimeout> | undefined;
+let suggestionAbort: AbortController | null = null;
 const uiWindows = new Set<BrowserWindow>();
 const devUrl = process.env['ELECTRON_RENDERER_URL'];
 const searchFocus = new SearchFocus();
@@ -254,6 +257,9 @@ async function start(): Promise<void> {
       return result.canceled ? null : (result.filePaths[0] ?? null);
     },
     showLibrary,
+    openExternal: async (url) => {
+      await shell.openExternal(url);
+    },
     toggleWidget: () => {
       if (widgetWindow?.isVisible()) widgetWindow.hide();
       else widgetWindow?.showInactive();
@@ -385,6 +391,28 @@ async function start(): Promise<void> {
     }
     return controller.dispatch(parsed.data);
   });
+  ipcMain.handle(
+    'app:metadata-suggestions',
+    async (event, input: unknown): Promise<MetadataSuggestionResult> => {
+      if (event.sender !== libraryWindow?.webContents)
+        throw new Error('Untrusted metadata suggestion request.');
+      const query = metadataSuggestionQuerySchema.parse(input);
+      suggestionAbort?.abort();
+      const abort = new AbortController();
+      suggestionAbort = abort;
+      try {
+        const matches = await controller.suggestMetadata(query, abort.signal);
+        return abort.signal.aborted
+          ? { cancelled: true }
+          : { cancelled: false, matches };
+      } catch (error) {
+        if (abort.signal.aborted) return { cancelled: true };
+        throw error;
+      } finally {
+        if (suggestionAbort === abort) suggestionAbort = null;
+      }
+    },
+  );
   ipcMain.on('audio:event', (event, input: unknown) => {
     if (event.sender !== audioWindow?.webContents) return;
     const parsed = audioEventSchema.safeParse(input);
@@ -502,6 +530,7 @@ app.on('before-quit', (event) => {
   event.preventDefault();
   if (shutdownStarted) return;
   shutdownStarted = true;
+  suggestionAbort?.abort();
   clearTimeout(savePositionTimer);
   observe(
     controller

@@ -49,6 +49,7 @@ export const settingsSchema = z.object({
   version: z.literal(1).default(1),
   libraryRoot: z.string().nullable().default(null),
   volume: z.number().min(0).max(1).default(0.7),
+  automaticArtwork: z.boolean().default(false),
   shortcuts: storedShortcutsSchema.default(defaultShortcuts),
   widgetPosition: z
     .object({ x: z.number(), y: z.number() })
@@ -82,6 +83,9 @@ export const imageSchema = z.object({
   relativePath: z.string(),
   mimeType: z.string(),
   sha256: z.string(),
+  provider: z.literal('deezer').nullable().optional(),
+  sourceUrl: z.url().nullable().optional(),
+  sourcePage: z.url().nullable().optional(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -166,6 +170,7 @@ export interface AppState {
   duration: number;
   playbackId: number;
   busy: boolean;
+  artworkBusy: boolean;
   notices: { id: string; message: string; level: 'error' | 'info' }[];
 }
 export type PlaybackProgress = Pick<
@@ -190,10 +195,13 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('removeTrack'), trackId: z.string() }),
   z.object({
     type: z.literal('chooseEntityImage'),
-    entity: z.enum(['song', 'artist', 'album']),
+    entity: z.literal('song'),
     id: z.string(),
   }),
-  z.object({ type: z.literal('embedTrackArtwork'), trackId: z.string() }),
+  z.object({ type: z.literal('findArtwork'), trackId: z.string().optional() }),
+  z.object({ type: z.literal('cancelArtwork') }),
+  z.object({ type: z.literal('setAutomaticArtwork'), enabled: z.boolean() }),
+  z.object({ type: z.literal('openArtworkSource'), imageId: z.uuid() }),
   z.object({ type: z.literal('removeEntry'), entryId: z.uuid() }),
   z.object({
     type: z.literal('moveEntry'),
@@ -278,9 +286,28 @@ export interface DesktopApi {
   readonly platform: string;
   getState(): Promise<AppState>;
   execute(command: Command): Promise<void>;
+  suggestMetadata(
+    query: MetadataSuggestionQuery,
+  ): Promise<MetadataSuggestionResult>;
   onState(listener: (state: AppState) => void): () => void;
   onProgress(listener: (progress: PlaybackProgress) => void): () => void;
 }
+export const metadataSuggestionQuerySchema = z.object({
+  field: z.enum(['title', 'artist', 'album']),
+  query: z.string().trim().min(2).max(200),
+});
+export type MetadataSuggestionQuery = z.infer<
+  typeof metadataSuggestionQuerySchema
+>;
+export interface MetadataSuggestion {
+  id: string;
+  source: 'library' | 'deezer';
+  title: string;
+  artist: string;
+  album: string;
+}
+export type MetadataSuggestionResult =
+  { cancelled: true } | { cancelled: false; matches: MetadataSuggestion[] };
 export interface AudioApi {
   send(event: AudioEvent): void;
   onInstruction(listener: (instruction: AudioInstruction) => void): () => void;

@@ -2,11 +2,560 @@ import { Library } from '../src/renderer/src/features/Library';
 import { Widget } from '../src/renderer/src/features/Widget';
 import { QuickSearch } from '../src/renderer/src/features/QuickSearch';
 import { Playlists } from '../src/renderer/src/features/Playlists';
-import { QueuePanel } from '../src/renderer/src/components';
+import { QueuePanel, TrackEditor } from '../src/renderer/src/components';
+import { Settings } from '../src/renderer/src/features/Settings';
 import { createPlayer, tracks } from './player';
+import type {
+  Command,
+  MetadataSuggestionResult,
+} from '../src/shared/contracts';
 
 const alpha = tracks[0]!;
 const bravo = tracks[1]!;
+
+describe('song metadata suggestions', () => {
+  const disturbia = {
+    id: '925118',
+    source: 'deezer' as const,
+    title: 'Disturbia',
+    artist: 'Rihanna',
+    album: 'Good Girl Gone Bad: Reloaded',
+  };
+  for (const [field, query] of [
+    ['Title', 'Disturbia'],
+    ['Artist', 'Rihanna'],
+    ['Album', 'Good Girl Gone Bad'],
+  ] as const) {
+    it(`completes the ${field.toLowerCase()} field from API matches without saving automatically`, () => {
+      cy.clock(0, ['setTimeout', 'clearTimeout']);
+      const player = createPlayer();
+      player.suggestMetadata.resolves({
+        cancelled: false,
+        matches: [disturbia],
+      });
+      player.mount(<Library />);
+      cy.get('[aria-label="Play Alpha"]').rightclick();
+      cy.contains('[role="menuitem"]', 'Edit song').click();
+      cy.contains('label', field).find('input').clear().type(query);
+      cy.tick(499);
+      cy.get('@suggestMetadata').should('not.have.been.called');
+      cy.tick(1);
+      cy.get('@suggestMetadata').should('have.been.calledWithExactly', {
+        field: field.toLowerCase(),
+        query,
+      });
+      cy.contains('label', field)
+        .find('input')
+        .then(($input) => {
+          const inputBounds = $input[0]!.getBoundingClientRect();
+          cy.get('[role="listbox"]').should(($list) => {
+            const bounds = $list[0]!.getBoundingClientRect();
+            expect(bounds.top).to.be.closeTo(inputBounds.bottom + 4, 1);
+            expect(bounds.left).to.be.closeTo(inputBounds.left, 1);
+            expect(bounds.width).to.be.closeTo(inputBounds.width, 1);
+          });
+        });
+      cy.contains(
+        '[role="option"]',
+        field === 'Title'
+          ? disturbia.title
+          : field === 'Artist'
+            ? disturbia.artist
+            : disturbia.album,
+      ).click();
+      cy.contains('label', 'Title')
+        .find('input')
+        .should(
+          'have.value',
+          field === 'Title' ? disturbia.title : alpha.title,
+        );
+      cy.contains('label', 'Artist')
+        .find('input')
+        .should(
+          'have.value',
+          field === 'Album' ? alpha.artist : disturbia.artist,
+        );
+      cy.contains('label', 'Album')
+        .find('input')
+        .should(
+          'have.value',
+          field === 'Artist' ? alpha.album : disturbia.album,
+        );
+      cy.get('@execute').should('not.have.been.calledWithMatch', {
+        type: 'updateTrackDetails',
+      });
+      cy.contains('dialog button', 'Save changes').click();
+      cy.get('@execute').should('have.been.calledWithExactly', {
+        type: 'updateTrackDetails',
+        trackId: alpha.id,
+        title: field === 'Title' ? disturbia.title : alpha.title,
+        artist: field === 'Album' ? alpha.artist : disturbia.artist,
+        album: field === 'Artist' ? alpha.album : disturbia.album,
+      });
+    });
+  }
+  it('searches the unchanged title again after clearing artist and album and pausing on focus', () => {
+    cy.clock(0, ['setTimeout', 'clearTimeout']);
+    const player = createPlayer();
+    player.suggestMetadata.resolves({ cancelled: false, matches: [disturbia] });
+    player.mount(<Library />);
+    cy.get('[aria-label="Play Alpha"]').rightclick();
+    cy.contains('[role="menuitem"]', 'Edit song').click();
+    cy.contains('label', 'Title').find('input').clear().type('Disturbia');
+    cy.tick(500);
+    cy.contains('[role="option"]', 'Disturbia').click();
+    cy.get('@suggestMetadata').should('have.been.calledOnce');
+    cy.contains('label', 'Artist').find('input').clear();
+    cy.contains('label', 'Album').find('input').clear();
+    cy.contains('label', 'Title')
+      .find('input')
+      .click()
+      .should('have.value', 'Disturbia');
+    cy.tick(499);
+    cy.get('@suggestMetadata').should('have.been.calledOnce');
+    cy.tick(1);
+    cy.get('@suggestMetadata')
+      .should('have.been.calledTwice')
+      .and('have.been.calledWithExactly', {
+        field: 'title',
+        query: 'Disturbia',
+      });
+    cy.contains('[role="option"]', 'Disturbia').click();
+    cy.contains('label', 'Artist')
+      .find('input')
+      .should('have.value', 'Rihanna');
+    cy.contains('label', 'Album')
+      .find('input')
+      .should('have.value', disturbia.album);
+    cy.get('@execute').should('not.have.been.calledWithMatch', {
+      type: 'updateTrackDetails',
+    });
+  });
+  it('shows ten compact API results and Tab completes the highlighted one then advances focus', () => {
+    cy.clock(0, ['setTimeout', 'clearTimeout']);
+    const player = createPlayer();
+    player.suggestMetadata.resolves({
+      cancelled: false,
+      matches: Array.from({ length: 12 }, (_, index) => ({
+        ...disturbia,
+        id: String(index),
+        title: `Disturbia ${index}`,
+      })),
+    });
+    player.mount(<Library />);
+    cy.get('[aria-label="Play Alpha"]').rightclick();
+    cy.contains('[role="menuitem"]', 'Edit song').click();
+    cy.contains('label', 'Title').find('input').clear().type('Dist');
+    cy.tick(500);
+    cy.get('[role="option"]').should('have.length', 10);
+    cy.get('[role="option"]').each(($option) => {
+      expect($option[0]!.getBoundingClientRect().height).to.be.at.most(48);
+    });
+    cy.get('[role="option"]').should(($options) => {
+      for (let index = 1; index < $options.length; index++) {
+        const previous = $options[index - 1]!.getBoundingClientRect();
+        const current = $options[index]!.getBoundingClientRect();
+        expect(current.top).to.be.at.least(previous.bottom);
+        expect(current.left).to.be.closeTo(previous.left, 1);
+      }
+    });
+    cy.get('[role="listbox"]').then(($list) => {
+      const bounds = $list[0]!.getBoundingClientRect();
+      expect(bounds.top).to.be.at.least(0);
+      expect(bounds.bottom).to.be.at.most(
+        $list[0]!.ownerDocument.defaultView!.innerHeight,
+      );
+      const scrollTop = $list[0]!.closest('dialog')!.scrollTop;
+      cy.contains('label', 'Title').find('input').type('{uparrow}');
+      cy.get('[role="option"][aria-selected="true"]').should(
+        'contain.text',
+        'Disturbia 9',
+      );
+      cy.get('dialog').should(($dialog) =>
+        expect($dialog[0]!.scrollTop).to.equal(scrollTop),
+      );
+    });
+    cy.press(Cypress.Keyboard.Keys.TAB);
+    cy.contains('label', 'Title')
+      .find('input')
+      .should('have.value', 'Disturbia 9');
+    cy.contains('label', 'Artist')
+      .find('input')
+      .should('be.focused')
+      .and('have.value', 'Rihanna');
+    cy.get('[role="listbox"]').should('not.exist');
+    cy.get('@execute').should('not.have.been.calledWithMatch', {
+      type: 'updateTrackDetails',
+    });
+  });
+  it('deduplicates artists instead of repeating each song and gives API matches priority', () => {
+    cy.clock(0, ['setTimeout', 'clearTimeout']);
+    const player = createPlayer();
+    player.suggestMetadata.resolves({
+      cancelled: false,
+      matches: [
+        { ...disturbia, artist: alpha.artist, title: '' },
+        { ...disturbia, id: '2', artist: 'Artist Two', title: '' },
+      ],
+    });
+    player.mount(<Library />);
+    cy.get('[aria-label="Play Alpha"]').rightclick();
+    cy.contains('[role="menuitem"]', 'Edit song').click();
+    cy.contains('label', 'Artist').find('input').clear().type('Artist');
+    cy.tick(500);
+    cy.get('[role="option"]')
+      .should('have.length', 2)
+      .first()
+      .should('contain.text', alpha.artist)
+      .and('contain.text', 'Deezer')
+      .and('not.contain.text', 'Disturbia');
+    cy.contains('label', 'Artist').find('input').type('{enter}');
+    cy.contains('label', 'Title')
+      .find('input')
+      .should('have.value', alpha.title);
+    cy.contains('label', 'Album')
+      .find('input')
+      .should('have.value', alpha.album);
+  });
+  it('offers local matches immediately and supports Enter without submitting the form', () => {
+    cy.clock(0, ['setTimeout', 'clearTimeout']);
+    const player = createPlayer();
+    player.mount(<Library />);
+    cy.get('[aria-label="Play Alpha"]').rightclick();
+    cy.contains('[role="menuitem"]', 'Edit song').click();
+    cy.contains('label', 'Title').find('input').clear().type('Bra');
+    cy.contains('[role="option"]', 'Bravo').should('contain.text', 'Library');
+    cy.contains('label', 'Title').find('input').type('{enter}');
+    cy.contains('label', 'Title').find('input').should('have.value', 'Bravo');
+    cy.contains('label', 'Artist')
+      .find('input')
+      .should('have.value', bravo.artist);
+    cy.contains('label', 'Album')
+      .find('input')
+      .should('have.value', bravo.album);
+    cy.tick(500);
+    cy.get('@suggestMetadata').should('not.have.been.called');
+    cy.get('@execute').should('not.have.been.calledWithMatch', {
+      type: 'updateTrackDetails',
+    });
+    cy.get('dialog').should('exist');
+  });
+  it('ignores late results from an earlier query and does not overwrite typed values', () => {
+    cy.clock(0, ['setTimeout', 'clearTimeout']);
+    const player = createPlayer();
+    const old: { complete?: (value: MetadataSuggestionResult) => void } = {};
+    player.suggestMetadata.callsFake(({ query }: { query: string }) =>
+      query === 'Dis'
+        ? new Promise<MetadataSuggestionResult>((resolve) => {
+            old.complete = resolve;
+          })
+        : Promise.resolve({
+            cancelled: false,
+            matches: [
+              {
+                ...disturbia,
+                id: '2',
+                title: 'Get Lucky',
+                artist: 'Daft Punk',
+                album: 'Random Access Memories',
+              },
+            ],
+          }),
+    );
+    player.mount(<Library />);
+    cy.get('[aria-label="Play Alpha"]').rightclick();
+    cy.contains('[role="menuitem"]', 'Edit song').click();
+    cy.contains('label', 'Title').find('input').clear().type('Dis');
+    cy.tick(500);
+    cy.get('@suggestMetadata').should('have.been.calledOnce');
+    cy.contains('label', 'Title').find('input').clear().type('Get Lucky');
+    cy.tick(500);
+    cy.contains('[role="option"]', 'Get Lucky').should('be.visible');
+    cy.then(() => {
+      if (!old.complete) throw new Error('The first query did not start.');
+      old.complete({ cancelled: false, matches: [disturbia] });
+    });
+    cy.contains('[role="option"]', 'Disturbia').should('not.exist');
+    cy.contains('label', 'Title')
+      .find('input')
+      .should('have.value', 'Get Lucky');
+    cy.contains('label', 'Artist')
+      .find('input')
+      .should('have.value', alpha.artist);
+  });
+  it('does not save while suggestions load and Escape closes only the popup', () => {
+    cy.clock(0, ['setTimeout', 'clearTimeout']);
+    const player = createPlayer();
+    const pending: { complete?: (value: MetadataSuggestionResult) => void } =
+      {};
+    player.suggestMetadata.callsFake(
+      () =>
+        new Promise<MetadataSuggestionResult>((resolve) => {
+          pending.complete = resolve;
+        }),
+    );
+    player.mount(<Library />);
+    cy.get('[aria-label="Play Alpha"]').rightclick();
+    cy.contains('[role="menuitem"]', 'Edit song').click();
+    cy.contains('label', 'Title').find('input').clear().type('Disturbia');
+    cy.tick(500);
+    cy.contains('[role="listbox"]', 'Searching Deezer...').should('be.visible');
+    cy.contains('label', 'Title').find('input').type('{enter}');
+    cy.get('@execute').should('not.have.been.calledWithMatch', {
+      type: 'updateTrackDetails',
+    });
+    cy.contains('label', 'Title').find('input').type('{esc}');
+    cy.get('[role="listbox"]').should('not.exist');
+    cy.get('dialog').should('exist');
+    cy.then(() => {
+      if (!pending.complete) throw new Error('The query did not start.');
+      pending.complete({ cancelled: true });
+    });
+  });
+  it('reports provider failures as a toast while keeping local suggestions usable', () => {
+    cy.clock(0, ['setTimeout', 'clearTimeout']);
+    const player = createPlayer();
+    player.suggestMetadata.rejects(new Error('Deezer unavailable'));
+    player.mount(<Library />);
+    cy.get('[aria-label="Play Alpha"]').rightclick();
+    cy.contains('[role="menuitem"]', 'Edit song').click();
+    cy.contains('label', 'Title').find('input').clear().type('Bra');
+    cy.tick(500);
+    cy.contains('.toast[role="alert"]', 'Deezer unavailable').should(
+      'be.visible',
+    );
+    cy.contains('[role="option"]', 'Bravo').click();
+    cy.contains('label', 'Title').find('input').should('have.value', 'Bravo');
+  });
+});
+
+describe('toast notifications', () => {
+  it('does not shift content, pauses timed notices on focus, and keeps errors until dismissed', () => {
+    cy.clock(0, ['setTimeout', 'clearTimeout']);
+    const player = createPlayer();
+    player.execute.callsFake(async (command: Command) => {
+      if (command.type === 'dismissNotice')
+        player.publish({
+          ...player.state,
+          notices: player.state.notices.filter(
+            (notice) => notice.id !== command.id,
+          ),
+        });
+    });
+    player.mount(<Library />);
+    cy.get('[aria-label="Play Alpha"]').then(($row) => {
+      const top = $row[0]!.getBoundingClientRect().top;
+      player.publish({
+        ...player.state,
+        busy: true,
+        notices: [
+          { id: 'saved', message: 'Artwork saved', level: 'info' },
+          { id: 'failed', message: 'Disk is full', level: 'error' },
+        ],
+      });
+      cy.get('[aria-label="Play Alpha"]').should(($next) =>
+        expect($next[0]!.getBoundingClientRect().top).to.equal(top),
+      );
+    });
+    cy.get('.toast-stack')
+      .should('have.length', 1)
+      .and('have.css', 'position', 'fixed');
+    cy.contains('.toast', 'Artwork saved').find('button').focus();
+    cy.tick(6000);
+    cy.contains('.toast', 'Artwork saved').should('be.visible');
+    cy.contains('.toast', 'Artwork saved').find('button').blur();
+    cy.tick(5999);
+    cy.contains('.toast', 'Artwork saved').should('exist');
+    cy.tick(1);
+    cy.contains('.toast', 'Artwork saved').should('not.exist');
+    cy.tick(60000);
+    cy.contains('.toast[role="alert"]', 'Disk is full').should('be.visible');
+    cy.contains('.toast', 'Disk is full').find('button').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'dismissNotice',
+      id: 'failed',
+    });
+    cy.get('.toast[role="alert"]').should('not.exist');
+  });
+
+  it('shows a single actionable error above a native modal without moving the form or losing edits', () => {
+    const player = createPlayer();
+    let publishFirst = false;
+    player.execute.callsFake(async (command: Command) => {
+      if (command.type === 'updateTrackDetails') {
+        if (publishFirst) {
+          player.publish({
+            ...player.state,
+            notices: [
+              {
+                id: 'backend-first',
+                message: 'Cannot save metadata',
+                level: 'error',
+              },
+            ],
+          });
+          await new Promise((resolve) => window.setTimeout(resolve, 50));
+        }
+        throw new Error(
+          "Error invoking remote method 'app:command': Error: Cannot save metadata",
+        );
+      }
+      if (command.type === 'dismissNotice')
+        player.publish({
+          ...player.state,
+          notices: player.state.notices.filter(
+            (notice) => notice.id !== command.id,
+          ),
+        });
+    });
+    player.mount(<Library />);
+    cy.get('[aria-label="Play Alpha"]').rightclick();
+    cy.contains('[role="menuitem"]', 'Edit song').click();
+    cy.contains('label', 'Title').find('input').clear().type('Unsaved title');
+    cy.get('dialog').then(($dialog) => {
+      const before = $dialog[0]!.getBoundingClientRect();
+      cy.contains('dialog button', 'Save changes').click();
+      cy.get('.toast[role="alert"]')
+        .should('have.length', 1)
+        .and('contain.text', 'Cannot save metadata');
+      cy.get('dialog').should(($next) => {
+        const after = $next[0]!.getBoundingClientRect();
+        expect(after.top).to.equal(before.top);
+        expect(after.height).to.equal(before.height);
+      });
+    });
+    cy.then(() =>
+      player.publish({
+        ...player.state,
+        notices: [
+          {
+            id: 'backend-error',
+            message: 'Cannot save metadata',
+            level: 'error',
+          },
+        ],
+      }),
+    );
+    cy.get('.toast[role="alert"]').should('have.length', 1).and('be.visible');
+    cy.get('dialog .toast-stack').should('exist');
+    cy.contains('.toast', 'Cannot save metadata').find('button').click();
+    cy.get('.toast[role="alert"]').should('not.exist');
+    cy.contains('label', 'Title')
+      .find('input')
+      .should('have.value', 'Unsaved title');
+    cy.contains('dialog button', 'Save changes').should('be.enabled');
+    cy.then(() => {
+      publishFirst = true;
+    });
+    cy.contains('dialog button', 'Save changes').click();
+    cy.get('.toast[role="alert"]').should('have.length', 1);
+    cy.contains('.toast', 'Cannot save metadata').find('button').click();
+    cy.get('.toast[role="alert"]').should('not.exist');
+  });
+
+  for (const [view, component] of [
+    ['collapsed widget', <Widget />],
+    ['quick search', <QuickSearch />],
+  ] as const) {
+    it(`shows failures in ${view} without expanding or shifting it`, () => {
+      createPlayer({
+        notices: [
+          {
+            id: 'playback-error',
+            message: 'Audio unavailable',
+            level: 'error',
+          },
+        ],
+      }).mount(component);
+      cy.contains('.toast[role="alert"]', 'Audio unavailable').should(
+        'be.visible',
+      );
+      cy.get('.toast-stack').should('have.css', 'position', 'fixed');
+      cy.get('.notices, .form-error').should('not.exist');
+    });
+  }
+});
+
+describe('online artwork', () => {
+  it('discloses opt-in lookup, starts a batch and allows cancelling background requests', () => {
+    const player = createPlayer();
+    player.mount(<Settings />);
+    cy.contains('Deezer can find song covers').should('be.visible');
+    cy.get('input[type="checkbox"]').should('not.be.checked').check();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'setAutomaticArtwork',
+      enabled: true,
+    });
+    cy.then(() =>
+      player.publish({
+        ...player.state,
+        settings: { ...player.state.settings, automaticArtwork: true },
+        artworkBusy: true,
+      }),
+    );
+    cy.get('input[type="checkbox"]').should('be.checked');
+    cy.contains('button', 'Find missing artwork now').should('be.disabled');
+    cy.contains('button', 'Cancel artwork lookup').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'cancelArtwork',
+    });
+    cy.then(() => player.publish({ ...player.state, artworkBusy: false }));
+    cy.contains('button', 'Find missing artwork now').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'findArtwork',
+    });
+  });
+  it('offers song artwork lookup without extra prompts or an adjacent provider link', () => {
+    const imageId = crypto.randomUUID();
+    const player = createPlayer({
+      tracks: [alpha],
+      images: [
+        {
+          id: imageId,
+          relativePath: 'Images/cover.png',
+          mimeType: 'image/png',
+          sha256: 'hash',
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+          provider: 'deezer',
+          sourceUrl: 'https://cdn-images.dzcdn.net/images/cover/abc/image.jpg',
+          sourcePage: 'https://www.deezer.com/album/3',
+        },
+      ],
+    });
+    player.mount(<TrackEditor track={alpha} onClose={() => {}} />);
+    cy.contains('dialog button', 'Find artwork online').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'findArtwork',
+      trackId: alpha.id,
+    });
+    cy.contains('dialog', 'Artwork from Deezer').should('not.exist');
+    cy.contains('dialog', 'Online lookup sends').should('not.exist');
+    cy.contains('dialog', 'Details and image choices').should('not.exist');
+    cy.then(() => player.publish({ ...player.state, artworkBusy: true }));
+    cy.contains('dialog button', 'Finding artwork...').should('be.disabled');
+    cy.get('dialog .song-art .spin').should('be.visible');
+    cy.get('.toast-stack .toast').should('not.exist');
+    cy.then(() =>
+      player.publish({
+        ...player.state,
+        tracks: [{ ...alpha, imageId }],
+        artworkBusy: false,
+      }),
+    );
+    cy.get('dialog .song-art img').should(
+      'have.attr',
+      'src',
+      `hum://media/image/${imageId}`,
+    );
+    cy.get('dialog .song-art .spin').should('not.exist');
+    cy.contains('dialog button', 'Find artwork online').should('not.exist');
+    cy.contains('dialog button', 'Finding artwork...').should('not.exist');
+    cy.contains('dialog button', 'Choose song artwork').should('be.enabled');
+    cy.contains('dialog', 'Artwork from Deezer').should('not.exist');
+    cy.get('.toast-stack .toast').should('not.exist');
+  });
+});
 
 describe('platform title bar', () => {
   for (const platform of ['win32', 'darwin'] as const) {
@@ -33,7 +582,7 @@ describe('platform title bar', () => {
 });
 
 describe('song list', () => {
-  it('uses relational artwork choices and requires confirmation before writing MP3 artwork', () => {
+  it('offers local song artwork for MP3s without file-writing controls', () => {
     const imageId = crypto.randomUUID();
     const song = {
       ...alpha,
@@ -43,42 +592,41 @@ describe('song list', () => {
       albumId: 'album-id',
       imageId,
     };
-    createPlayer({ tracks: [song] }).mount(<Library />);
+    createPlayer({
+      tracks: [song],
+      images: [
+        {
+          id: imageId,
+          relativePath: 'Images/song/local-cover.png',
+          mimeType: 'image/png',
+          sha256: 'hash',
+          provider: null,
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+        },
+      ],
+    }).mount(<Library />);
     cy.get('[aria-label="Play Alpha"]').rightclick();
     cy.contains('[role="menuitem"]', 'Edit song').click();
+    cy.contains('dialog button', 'Find artwork online').should('be.visible');
     cy.get('dialog .song-art img').should(
       'have.attr',
       'src',
       `hum://media/image/${imageId}`,
     );
-    for (const [entity, id] of [
-      ['song', song.id],
-      ['artist', 'artist-id'],
-      ['album', 'album-id'],
-    ] as const) {
-      cy.contains('dialog button', `Choose ${entity} artwork`).click();
-      cy.get('@execute').should('have.been.calledWithExactly', {
-        type: 'chooseEntityImage',
-        entity,
-        id,
-      });
-    }
-    cy.contains('dialog button', 'Write artwork to MP3').click();
-    cy.get('@execute').should('not.have.been.calledWithMatch', {
-      type: 'embedTrackArtwork',
-    });
-    cy.contains('dialog button', 'Cancel writing').click();
-    cy.get('[aria-label="Confirm MP3 artwork"]').should('not.exist');
-    cy.contains('dialog button', 'Write artwork to MP3').click();
-    cy.contains('dialog button', 'Confirm writing MP3 artwork').click();
+    cy.contains('dialog button', 'Choose artist artwork').should('not.exist');
+    cy.contains('dialog button', 'Choose album artwork').should('not.exist');
+    cy.contains('dialog button', 'Choose song artwork').click();
     cy.get('@execute').should('have.been.calledWithExactly', {
-      type: 'embedTrackArtwork',
-      trackId: song.id,
+      type: 'chooseEntityImage',
+      entity: 'song',
+      id: song.id,
     });
+    cy.contains('dialog button', 'Write artwork to MP3').should('not.exist');
     cy.get('[aria-label="Confirm MP3 artwork"]').should('not.exist');
   });
 
-  it('keeps artwork errors visible and does not offer MP3 writes for other formats', () => {
+  it('keeps artwork errors visible without offering audio-file writes', () => {
     const player = createPlayer();
     player.mount(<Library />);
     cy.get('[aria-label="Play Alpha"]').rightclick();
@@ -86,7 +634,7 @@ describe('song list', () => {
     cy.contains('dialog button', 'Write artwork to MP3').should('not.exist');
     cy.then(() => player.execute.rejects(new Error('Invalid artwork image')));
     cy.contains('dialog button', 'Choose song artwork').click();
-    cy.get('dialog [role="alert"]').should(
+    cy.get('.toast-stack [role="alert"]').should(
       'contain.text',
       'Invalid artwork image',
     );
@@ -148,7 +696,7 @@ describe('song list', () => {
       player.execute.rejects(new Error('Cannot save metadata'));
     });
     cy.contains('dialog button', 'Delete song').click();
-    cy.get('dialog [role="alert"]').should(
+    cy.get('.toast-stack [role="alert"]').should(
       'contain.text',
       'Cannot save metadata',
     );
@@ -403,7 +951,7 @@ describe('playlists', () => {
       player.execute.rejects(new Error('Cannot play this playlist')),
     );
     cy.get('[aria-label="Play Bravo from Focus"]').click();
-    cy.get('dialog [role="alert"]').should(
+    cy.get('.toast-stack [role="alert"]').should(
       'contain.text',
       'Cannot play this playlist',
     );
@@ -542,7 +1090,7 @@ describe('playlists', () => {
     cy.contains('[role="menuitem"]', 'Add to playlist').click();
     cy.then(() => player.execute.rejects(new Error('Cannot save playlist')));
     cy.contains('dialog button', 'Focus').click();
-    cy.get('dialog [role="alert"]').should(
+    cy.get('.toast-stack [role="alert"]').should(
       'contain.text',
       'Cannot save playlist',
     );

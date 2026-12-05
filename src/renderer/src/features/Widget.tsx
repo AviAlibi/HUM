@@ -3,7 +3,6 @@ import { ChevronDown, ChevronUp, ExternalLink, Search, X } from 'lucide-react';
 import { usePlayer } from '../state';
 import {
   IconButton,
-  Notices,
   PlaybackControls,
   QueuePanel,
   SongArt,
@@ -14,12 +13,7 @@ export function Widget() {
   const { state, run } = usePlayer();
   const [expanded, setExpanded] = useState(false);
   const [resizing, setResizing] = useState(false);
-  if (!state)
-    return (
-      <div className="widget">
-        <Notices compact />
-      </div>
-    );
+  if (!state) return <div className="widget" />;
   const current = state.tracks.find(
     (track) => track.id === state.current?.trackId,
   );
@@ -95,7 +89,6 @@ export function Widget() {
       {expanded && (
         <>
           <QueuePanel widget />
-          <Notices compact />
         </>
       )}
     </div>
