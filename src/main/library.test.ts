@@ -42,14 +42,10 @@ describe('local library', () => {
     const audio = await readFile(
       join(library.musicDirectory, original.relativePath),
     );
-    await library.updateTrackDetails(
-      original.id,
-      {
-        title: '  Renamed song  ',
-        artist: '  First Artist, Second Artist  ',
-      },
-      15_000,
-    );
+    await library.updateTrackDetails(original.id, {
+      title: '  Renamed song  ',
+      artist: '  First Artist, Second Artist  ',
+    });
     const reloaded = new Library(
       library.root,
       (message) => warnings.push(message),
@@ -82,7 +78,7 @@ describe('local library', () => {
     await expect(
       reloaded.updateTrackDetails('missing', { title: 'Invalid', artist: '' }),
     ).rejects.toThrow('Song not found');
-  });
+  }, 15_000);
 
   it('keeps removed songs excluded across edits and reloads without changing audio or playlists', async () => {
     await makeMusic(library.root);
