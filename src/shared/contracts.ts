@@ -209,7 +209,7 @@ export interface AudioApi {
 }
 
 export function mediaUrl(kind: 'track' | 'artwork', id: string): string {
-  return `cadence://media/${kind}/${encodeURIComponent(id)}`;
+  return `hum://media/${kind}/${encodeURIComponent(id)}`;
 }
 
 export function searchTracks(tracks: Track[], query: string): Track[] {
