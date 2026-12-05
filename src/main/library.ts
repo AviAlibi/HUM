@@ -94,7 +94,8 @@ export class Library {
     await access(this.root, constants.W_OK);
   }
 
-  async scan(): Promise<void> {
+  async scan(files?: string[], signal?: AbortSignal): Promise<void> {
+    signal?.throwIfAborted();
     let legacy = this.database.read(
       `metadata:${this.libraryId}`,
       trackMetadataSchema,
@@ -111,70 +112,88 @@ export class Library {
     const removed = new Set(metadata.removedTrackIds);
     const songs: ScannedSong[] = [];
     const covers = new Map<string, Buffer>();
+    const scanFile = async (
+      path: string,
+      relativePath = relative(this.musicDirectory, path).split(sep).join('/'),
+    ): Promise<void> => {
+      signal?.throwIfAborted();
+      const id = createHash('sha256').update(relativePath).digest('hex');
+      if (removed.has(id)) return;
+      let title = basename(path, extname(path));
+      let artist = 'Unknown artist';
+      let album = '';
+      let duration = 0;
+      let artists: string[] = [];
+      let albumArtist = '';
+      try {
+        const metadata = await parseFile(path, {
+          duration: true,
+          skipCovers: false,
+        });
+        title = metadata.common.title || title;
+        artist = metadata.common.artist || artist;
+        album = metadata.common.album || '';
+        duration = metadata.format.duration ?? 0;
+        artists = metadata.common.artists ?? [artist];
+        albumArtist = metadata.common.albumartist || artist;
+        const cover = metadata.common.picture?.[0];
+        if (cover) covers.set(id, Buffer.from(cover.data));
+      } catch (error) {
+        signal?.throwIfAborted();
+        this.warn(
+          `Could not read metadata for ${relativePath}: ${errorMessage(error)}`,
+        );
+      }
+      const details = metadata.tracks[id];
+      const performers = [
+        ...new Set(artists.map((name) => name.trim()).filter(Boolean)),
+      ];
+      songs.push({
+        id,
+        relativePath,
+        title: details?.title ?? title,
+        artists: details
+          ? [details.artist || 'Unknown artist']
+          : performers.length
+            ? performers
+            : [artist],
+        album: details?.album ?? album,
+        albumArtist:
+          details?.album !== undefined
+            ? details.artist || 'Unknown artist'
+            : albumArtist || artist,
+        duration,
+      });
+    };
     const walk = async (directory: string): Promise<void> => {
       for (const entry of await readdir(directory, { withFileTypes: true })) {
         const path = join(directory, entry.name);
         if (entry.isDirectory()) await walk(path);
         if (
-          !entry.isFile() ||
-          !musicExtensions.has(extname(entry.name).toLowerCase())
+          entry.isFile() &&
+          musicExtensions.has(extname(entry.name).toLowerCase())
         )
-          continue;
-        const relativePath = relative(this.musicDirectory, path)
-          .split(sep)
-          .join('/');
-        const id = createHash('sha256').update(relativePath).digest('hex');
-        if (removed.has(id)) continue;
-        let title = basename(entry.name, extname(entry.name));
-        let artist = 'Unknown artist';
-        let album = '';
-        let duration = 0;
-        let artists: string[] = [];
-        let albumArtist = '';
-        try {
-          const metadata = await parseFile(path, {
-            duration: true,
-            skipCovers: false,
-          });
-          title = metadata.common.title || title;
-          artist = metadata.common.artist || artist;
-          album = metadata.common.album || '';
-          duration = metadata.format.duration ?? 0;
-          artists = metadata.common.artists ?? [artist];
-          albumArtist = metadata.common.albumartist || artist;
-          const cover = metadata.common.picture?.[0];
-          if (cover) covers.set(id, Buffer.from(cover.data));
-        } catch (error) {
-          this.warn(
-            `Could not read metadata for ${relativePath}: ${errorMessage(error)}`,
-          );
-        }
-        const details = metadata.tracks[id];
-        const performers = [
-          ...new Set(artists.map((name) => name.trim()).filter(Boolean)),
-        ];
-        songs.push({
-          id,
-          relativePath,
-          title: details?.title ?? title,
-          artists: details
-            ? [details.artist || 'Unknown artist']
-            : performers.length
-              ? performers
-              : [artist],
-          album: details?.album ?? album,
-          albumArtist:
-            details?.album !== undefined
-              ? details.artist || 'Unknown artist'
-              : albumArtist || artist,
-          duration,
-        });
+          await scanFile(path);
       }
     };
-    await walk(this.musicDirectory);
-    this.database.scanSongs(this.libraryId, songs, metadata);
+    if (files) {
+      const root = await realpath(this.musicDirectory);
+      for (const path of files) {
+        const canonical = await realpath(path);
+        containedPath(root, canonical);
+        if (!musicExtensions.has(extname(canonical).toLowerCase()))
+          throw new Error('Unsupported downloaded audio format.');
+        await scanFile(
+          canonical,
+          relative(root, canonical).split(sep).join('/'),
+        );
+      }
+    } else await walk(this.musicDirectory);
+    signal?.throwIfAborted();
+    this.database.scanSongs(this.libraryId, songs, metadata, !files);
     this.refreshTracks();
     for (const track of this.tracks) {
+      signal?.throwIfAborted();
       const cover = covers.get(track.id);
       if (!cover) continue;
       const owner = track.albumId ? 'album' : 'song';
@@ -189,7 +208,7 @@ export class Library {
       }
     }
     this.refreshTracks();
-    await this.readPlaylists();
+    if (!files) await this.readPlaylists();
   }
 
   private refreshTracks(): void {

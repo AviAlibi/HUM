@@ -14,10 +14,10 @@ function Toast({
 }) {
   const [paused, setPaused] = useState(false);
   useEffect(() => {
-    if (notice.level === 'error' || paused) return;
+    if (notice.pending || notice.level === 'error' || paused) return;
     const timer = window.setTimeout(() => onDismiss(notice.id), 6000);
     return () => window.clearTimeout(timer);
-  }, [notice.id, notice.level, onDismiss, paused]);
+  }, [notice.id, notice.level, notice.pending, onDismiss, paused]);
   return (
     <div
       className={`toast ${notice.level}`}
@@ -34,7 +34,9 @@ function Toast({
         )
       }
     >
-      {notice.level === 'error' ? (
+      {notice.pending ? (
+        <LoaderCircle size={18} className="spin" aria-hidden="true" />
+      ) : notice.level === 'error' ? (
         <AlertCircle size={18} aria-hidden="true" />
       ) : (
         <Info size={18} aria-hidden="true" />
@@ -80,7 +82,7 @@ export function Toasts({
   }, []);
   return createPortal(
     <section className="toast-stack no-drag" aria-label="Notifications">
-      {busy && (
+      {busy && !notices.some((notice) => notice.pending) && (
         <div className="toast info" role="status">
           <LoaderCircle size={18} className="spin" aria-hidden="true" />
           <span>Reading your music directory...</span>

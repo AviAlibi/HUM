@@ -148,6 +148,7 @@ function makeWindow(
     if (!quitting && role !== 'audio') {
       event.preventDefault();
       if (role === 'search') closeSearch();
+      else if (role === 'library') app.quit();
       else win.hide();
     }
   });

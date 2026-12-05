@@ -171,7 +171,12 @@ export interface AppState {
   playbackId: number;
   busy: boolean;
   artworkBusy: boolean;
-  notices: { id: string; message: string; level: 'error' | 'info' }[];
+  notices: {
+    id: string;
+    message: string;
+    level: 'error' | 'info';
+    pending?: boolean;
+  }[];
 }
 export type PlaybackProgress = Pick<
   AppState,
@@ -182,6 +187,9 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('chooseRoot') }),
   z.object({ type: z.literal('rescan') }),
   z.object({ type: z.literal('importMusic') }),
+  trackDetailsSchema.extend({
+    type: z.literal('downloadSong'),
+  }),
   trackDetailsSchema.extend({
     type: z.literal('updateTrackDetails'),
     trackId: z.string(),

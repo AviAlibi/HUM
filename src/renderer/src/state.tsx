@@ -18,7 +18,7 @@ const Context = createContext<PlayerContext | null>(null);
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState | null>(null);
-  const [failures, setFailures] = useState<AppState['notices']>([]);
+  const [localNotices, setLocalNotices] = useState<AppState['notices']>([]);
   const report = useCallback((failure: unknown) => {
     const message = (
       failure instanceof Error ? failure.message : String(failure)
@@ -26,7 +26,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
       /^Error invoking remote method 'app:(command|state|metadata-suggestions|online-song-search)':\s*(Error:\s*)?/,
       '',
     );
-    setFailures((previous) => [
+    setLocalNotices((previous) => [
       ...previous,
       {
         id: `local:${crypto.randomUUID()}`,
@@ -65,17 +65,18 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     };
   }, [report]);
   useEffect(() => {
-    setFailures((previous) => {
+    setLocalNotices((previous) => {
       const next = previous.filter(
         (failure) =>
           !state?.notices.some(
             (notice) =>
-              notice.level === 'error' && notice.message === failure.message,
+              notice.level === failure.level &&
+              notice.message === failure.message,
           ),
       );
       return next.length === previous.length ? previous : next;
     });
-  }, [state?.notices, failures]);
+  }, [state?.notices, localNotices]);
   const run = useCallback(
     async (command: Command): Promise<boolean> => {
       try {
@@ -91,7 +92,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   const dismiss = useCallback(
     (id: string) => {
       if (id.startsWith('local:'))
-        setFailures((previous) =>
+        setLocalNotices((previous) =>
           previous.filter((notice) => notice.id !== id),
         );
       else void run({ type: 'dismissNotice', id });
@@ -100,11 +101,12 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
   );
   const notices = [
     ...(state?.notices ?? []),
-    ...failures.filter(
+    ...localNotices.filter(
       (failure) =>
         !state?.notices.some(
           (notice) =>
-            notice.level === 'error' && notice.message === failure.message,
+            notice.level === failure.level &&
+            notice.message === failure.message,
         ),
     ),
   ];

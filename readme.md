@@ -74,9 +74,9 @@ especially AAC/M4A variations.
 - Rebindable global shortcuts, system-tray controls and Stream Deck compatibility.
 - Restore the previous queue and playback position **paused** after restart.
 
-Closing the library window or hiding the widget does not stop playback.
-Use **Quit** in the system tray/menu bar, or **Quit hum** in the macOS app menu,
-to exit. On macOS, clicking hum in the Dock reopens the library window.
+Closing the library window fully quits hum and cancels active downloads.
+You can also use **Quit** in the system tray/menu bar or **Quit hum** in the
+macOS app menu. Hiding the widget or Quick Add does not quit the app.
 
 ### Default shortcuts
 
@@ -120,8 +120,51 @@ changing the query.
 Local playback/queue shortcuts stay unchanged. In Quick Add, arrows can move
 from local rows into external rows; Enter selects the highlighted result.
 External songs are metadata-only catalog results, not local audio files.
-The default external action opens the recording on Deezer; it does not download
-audio or insert an unplayable catalog ID into the queue.
+In both search views, the default **Download & queue** action calls `handleSongSearch`
+in `src/renderer/src/song-search.ts` with the complete `OnlineSong`. It sends the
+title, artist and album through the validated `downloadSong` command.
+The downloader in `src/main/song-search.ts`
+uses yt-dlp to select the first result and extract MP3 audio into
+the selected library's `Music` folder. A single persistent toast updates through
+preparation, download percentage, MP3 conversion, metadata reading and artwork
+lookup while processing. It becomes a completion or
+error message when finished; successful messages dismiss after six seconds.
+Progress is not logged to the console.
+
+After downloading, a single-file import reads the saved file's tags, duration and
+embedded artwork. Newly added songs use the selected catalog title, artist and
+album, without changing existing songs' metadata. Missing artwork is looked up
+using the existing Deezer matching and image-storage pipeline, regardless of the
+automatic-artwork setting. A missing cover or lookup failure is reported in the
+same toast; the downloaded song remains in the library.
+
+As soon as the saved audio is indexed, its real local track ID is added to the
+end of the queue and the queue is saved. Library clears its search and returns
+to **All music** at that point; artwork lookup continues in the background.
+Quick Add closes immediately after selecting an online song, while downloading
+and queueing continue in the main process. Local Quick Add shortcuts are
+unchanged. Downloads run one at a time outside the playback/playlist command
+queue; showing/hiding windows and dismissing toasts bypass library work.
+Quitting cancels active and queued downloads and artwork requests, stops the
+Windows downloader process tree, and cleans up temporary download files before
+saving the session and exiting. Temporary files stay outside `Music`, so rescans
+cannot index partially downloaded audio. Completed files are retained.
+Download progress toasts can be dismissed manually and do not reappear as
+progress updates arrive; the download itself continues.
+If the selected
+music directory changes during a download, the file remains in the original
+library and an error toast explains why it was not queued in the new library.
+Binary availability checks run asynchronously with a timeout.
+Library/queue updates are serialized to keep their state consistent; downloads
+and artwork fetches do not hold that lock. Download completion imports just the
+saved file rather than rescanning the collection.
+
+FFmpeg comes from
+`ffmpeg-static`; both it and `ytdlp-nodejs` are unpacked from Electron's ASAR
+archive so their binaries can run in packaged builds. Download failures show
+error toasts. Only download recordings you are authorised to retrieve;
+the first search result is not a verified match
+or an approved source. Neither action inserts a catalog ID into the queue.
 
 Both search views accept `onSelectOnlineSong: OnlineSongHandler` and an optional
 `onlineActionLabel`. This is the integration point for a separate, authorised
@@ -134,8 +177,9 @@ music-retrieval function:
 
 The async hook receives the complete `OnlineSong`: provider, provider ID,
 title, artist, album, duration and catalog source URL. It resolves when handling
-finishes and throws on failure. Quick Add waits before closing; failures show
-toasts and leave it open. Your retriever owns acquisition, import and queueing;
+finishes and throws on failure. With a custom hook, Quick Add waits before
+closing; failures show toasts and leave it open. Your retriever owns acquisition,
+import and queueing;
 catalog source URLs are not downloadable audio URLs. File/network acquisition
 should run in the main process through a trusted IPC command.
 
