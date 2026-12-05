@@ -9,10 +9,13 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1') -ErrorAction Stop
 $root = Split-Path $PSScriptRoot -Parent
-$manifest = Get-Content -LiteralPath (Join-Path $root 'package.json') -Raw | ConvertFrom-Json
-$lock = Get-Content -LiteralPath (Join-Path $root 'package-lock.json') -Raw | ConvertFrom-Json
-$version = $manifest.version
-if ($version -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$' -or $lock.version -ne $version) {
+$versionData = & node -p "JSON.stringify([require(process.argv[1]).version,require(process.argv[2]).version,require(process.argv[2]).packages[''].version])" `
+    (Join-Path $root 'package.json') (Join-Path $root 'package-lock.json')
+if ($LASTEXITCODE -ne 0) { throw 'Cannot read package release versions.' }
+$versions = $versionData | ConvertFrom-Json
+$version = $versions[0]
+if ($version -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$' -or
+    $versions[1] -ne $version -or $versions[2] -ne $version) {
     throw 'package.json and package-lock.json must have the same valid release version.'
 }
 $thumbprint = ($CertificateThumbprint -replace '\s', '').ToUpperInvariant()
