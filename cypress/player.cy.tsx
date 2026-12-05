@@ -253,6 +253,79 @@ describe('quick search', () => {
 });
 
 describe('playlists', () => {
+  it('searches for songs and edits an ordered selection including duplicates and missing songs', () => {
+    const playlist = {
+      version: 1 as const,
+      id: crypto.randomUUID(),
+      name: 'Focus',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      image: null,
+      description: '',
+      tracks: [alpha.relativePath, 'missing.wav'],
+    };
+    createPlayer({ playlists: [playlist] }).mount(<Playlists />);
+    cy.contains('.playlist-open', 'Focus').click();
+    cy.get('[aria-label="Search results"]').should('not.exist');
+    cy.get('[aria-label="Selected songs"]').should(
+      'contain.text',
+      'Missing: missing.wav',
+    );
+    cy.get('[aria-label="Search songs"]').type('Bravo');
+    cy.get('[aria-label="Search results"]')
+      .should('contain.text', 'Bravo')
+      .and('not.contain.text', 'Alpha');
+    cy.get('[aria-label="Add Bravo to playlist"]').click();
+    cy.get('[aria-label="Add Bravo to playlist"]').click();
+    cy.get('[aria-label="Remove missing.wav from playlist"]').click();
+    cy.contains('button', 'Save playlist').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'savePlaylist',
+      id: playlist.id,
+      name: playlist.name,
+      description: playlist.description,
+      tracks: [alpha.relativePath, bravo.relativePath, bravo.relativePath],
+    });
+  });
+
+  it('selects a playlist from a song and reports failures', () => {
+    const playlist = {
+      version: 1 as const,
+      id: crypto.randomUUID(),
+      name: 'Focus',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      image: null,
+      description: '',
+      tracks: [],
+    };
+    const player = createPlayer({ playlists: [playlist] });
+    player.mount(<Library />);
+    cy.get('[aria-label="Play Alpha"]').rightclick();
+    cy.contains('[role="menuitem"]', 'Add to playlist').click();
+    cy.then(() => player.execute.rejects(new Error('Cannot save playlist')));
+    cy.contains('dialog button', 'Focus').click();
+    cy.get('dialog [role="alert"]').should(
+      'contain.text',
+      'Cannot save playlist',
+    );
+    cy.then(() => player.execute.resolves());
+    cy.contains('dialog button', 'Focus').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'addTrackToPlaylist',
+      playlistId: playlist.id,
+      trackId: alpha.id,
+    });
+    cy.get('dialog').should('not.exist');
+  });
+
+  it('explains when there are no playlists to select', () => {
+    createPlayer().mount(<Library />);
+    cy.get('[aria-label="Play Alpha"]').rightclick();
+    cy.contains('[role="menuitem"]', 'Add to playlist').click();
+    cy.get('dialog').should('contain.text', 'No playlists yet');
+  });
+
   it('dispatches whole-playlist queueing and confirms deletion requests', () => {
     const playlist = {
       version: 1 as const,

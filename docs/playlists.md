@@ -37,9 +37,11 @@ Artwork chosen in the interface is copied into `Playlists/artwork`, so moving th
 whole parent directory also moves the image. Old artwork files are not
 automatically deleted; another playlist may reference them.
 
-Duplicate song entries are allowed in JSON and playback queues. The initial
-checkbox-based editor is intended for ordinary playlists rather than arranging
-duplicate entries; direct JSON editing offers exact ordering.
+Search for songs in the playlist window and add them to the ordered selection.
+You can remove individual entries there, or add a song directly from its
+right-click menu in the song list. Duplicate entries are allowed. For exact
+reordering, edit the playlist JSON directly. Click outside the playlist window
+to close it without saving pending edits.
 
 ## Adding a playlist to the queue
 

@@ -24,12 +24,14 @@ function PlaylistEditor({
   const [query, setQuery] = useState('');
   const [saving, setSaving] = useState(false);
   if (!state) return null;
-  const available = new Set(state.tracks.map((track) => track.relativePath));
-  const missing = selected.filter((path) => !available.has(path));
+  const tracksByPath = new Map(
+    state.tracks.map((track) => [track.relativePath, track]),
+  );
+  const results = query.trim() ? searchTracks(state.tracks, query) : [];
   return (
     <Modal
       title={playlist ? 'Edit playlist' : 'Create a playlist'}
-      onClose={onClose}
+      {...(saving ? {} : { onClose, closeOnBackdrop: true })}
     >
       <form
         onSubmit={(event) => {
@@ -74,45 +76,83 @@ function PlaylistEditor({
           </h3>
           <span className="muted">Selected in order</span>
         </div>
-        <SearchField value={query} onChange={setQuery} />
-        <div className="song-picker">
-          {missing.map((path) => (
-            <label key={path} className="checkbox-row missing">
-              <input
-                type="checkbox"
-                checked
-                onChange={() =>
-                  setSelected(selected.filter((item) => item !== path))
-                }
-              />
-              <span>Missing: {path}</span>
-            </label>
-          ))}
-          {searchTracks(state.tracks, query).map((track) => (
-            <label className="checkbox-row" key={track.id}>
-              <input
-                type="checkbox"
-                checked={selected.includes(track.relativePath)}
-                onChange={(event) =>
-                  setSelected(
-                    event.target.checked
-                      ? [...selected, track.relativePath]
-                      : selected.filter((path) => path !== track.relativePath),
-                  )
-                }
-              />
-              <span>
-                {track.title}
-                <small>{track.artist}</small>
-              </span>
-            </label>
-          ))}
-          {!state.tracks.length && (
-            <p className="muted">
-              You can add songs after importing some music.
-            </p>
-          )}
+        <div
+          onKeyDown={(event) => {
+            if (
+              event.key === 'Enter' &&
+              event.target instanceof HTMLInputElement
+            )
+              event.preventDefault();
+          }}
+        >
+          <SearchField
+            value={query}
+            onChange={setQuery}
+            placeholder="Search songs to add..."
+          />
         </div>
+        {!query.trim() && (
+          <p className="song-picker-hint muted">
+            {state.tracks.length
+              ? 'Search for a song to add it to this playlist.'
+              : 'Import music before adding songs.'}
+          </p>
+        )}
+        {query.trim() && (
+          <div className="song-picker" aria-label="Search results">
+            {results.slice(0, 50).map((track) => (
+              <div className="song-picker-row" key={track.id}>
+                <span>
+                  {track.title}
+                  <small>{track.artist}</small>
+                </span>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Add ${track.title} to playlist`}
+                  onClick={() =>
+                    setSelected((previous) => [...previous, track.relativePath])
+                  }
+                >
+                  <Plus size={16} />
+                </button>
+              </div>
+            ))}
+            {!results.length && <p className="muted">No songs found.</p>}
+            {results.length > 50 && (
+              <p className="muted">
+                Showing the first 50 results. Refine your search to see more.
+              </p>
+            )}
+          </div>
+        )}
+        {selected.length > 0 && (
+          <div className="song-picker" aria-label="Selected songs">
+            {selected.map((path, index) => {
+              const track = tracksByPath.get(path);
+              return (
+                <div className="song-picker-row" key={`${index}:${path}`}>
+                  <span className={track ? undefined : 'missing'}>
+                    {track?.title ?? `Missing: ${path}`}
+                    {track && <small>{track.artist}</small>}
+                  </span>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={`Remove ${track?.title ?? path} from playlist`}
+                    onClick={() =>
+                      setSelected((previous) =>
+                        previous.filter((_, position) => position !== index),
+                      )
+                    }
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
         <div className="form-footer">
           {playlist ? (
             <div className="footer-start">
@@ -237,7 +277,11 @@ export function Playlists() {
         />
       )}
       {deleting && (
-        <Modal title="Delete playlist?" onClose={() => setDeleting(null)}>
+        <Modal
+          title="Delete playlist?"
+          onClose={() => setDeleting(null)}
+          closeOnBackdrop
+        >
           <p>
             Delete “{deleting.name}”? Only its playlist JSON is removed. Your
             music files are untouched.

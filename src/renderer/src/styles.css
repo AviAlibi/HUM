@@ -928,7 +928,12 @@ nav button span {
   overflow-y: auto;
   margin-top: 12px;
 }
-.checkbox-row {
+.song-picker-hint {
+  margin: 10px 0 0;
+  font-size: 11px;
+}
+.song-picker-row,
+.playlist-selector-item {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -936,13 +941,31 @@ nav button span {
   border-bottom: 1px solid var(--border);
   font-size: 12px;
 }
-.checkbox-row small {
+.song-picker-row > span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.song-picker-row small {
   display: block;
   color: var(--muted);
   font-size: 10px;
 }
-.checkbox-row.missing {
+.song-picker-row .missing {
   color: var(--error);
+}
+.playlist-selector {
+  max-height: 250px;
+  overflow-y: auto;
+}
+.playlist-selector-item {
+  width: 100%;
+  background: transparent;
+  text-align: left;
+}
+.playlist-selector-item:hover,
+.playlist-selector-item:focus-visible {
+  background: var(--surface-hover);
 }
 .load-more {
   display: block;
