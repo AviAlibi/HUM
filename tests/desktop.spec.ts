@@ -63,6 +63,10 @@ async function launch(
   await expect(
     mainWindow.getByRole('navigation', { name: 'Main navigation' }),
   ).toBeVisible();
+  const nativeWindow = await application.browserWindow(mainWindow);
+  await expect
+    .poll(() => nativeWindow.evaluate((window) => window.isVisible()))
+    .toBe(true);
 }
 
 test.beforeEach(async () => {
