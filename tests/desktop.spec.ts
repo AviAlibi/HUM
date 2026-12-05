@@ -15,11 +15,14 @@ import {
 } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
+import { DatabaseSync } from 'node:sqlite';
 import { makeMusic, silentWave } from './fixtures';
 import {
   defaultShortcuts,
   shortcutActions,
   shortcutLabels,
+  playlistSchema,
+  settingsSchema,
 } from '../src/shared/contracts';
 
 let application: ElectronApplication;
@@ -29,6 +32,49 @@ let library: string;
 let data: string;
 const packagedExecutable =
   process.env['HUM_EXECUTABLE'] || process.env['CADENCE_EXECUTABLE'];
+
+function inspectDatabase<T>(read: (database: DatabaseSync) => T): T {
+  const database = new DatabaseSync(join(data, 'hum.sqlite'), {
+    readOnly: true,
+  });
+  try {
+    return read(database);
+  } finally {
+    database.close();
+  }
+}
+function storedPlaylist(id?: string) {
+  return inspectDatabase((database) => {
+    const row = id
+      ? database
+          .prepare(
+            'SELECT p.*,i.relative_path AS image FROM playlists p LEFT JOIN images i ON i.id=p.image_id WHERE p.id=?',
+          )
+          .get(id)
+      : database
+          .prepare(
+            'SELECT p.*,i.relative_path AS image FROM playlists p LEFT JOIN images i ON i.id=p.image_id ORDER BY p.created_at LIMIT 1',
+          )
+          .get();
+    if (!row) throw new Error('Playlist was not persisted in SQLite.');
+    return playlistSchema.parse({
+      version: 1,
+      id: row['id'],
+      name: row['name'],
+      description: row['description'],
+      image: row['image'],
+      imageId: row['image_id'],
+      createdAt: row['created_at'],
+      updatedAt: row['updated_at'],
+      tracks: database
+        .prepare(
+          'SELECT relative_path FROM playlist_songs WHERE playlist_id=? ORDER BY position',
+        )
+        .all(row['id'] ?? null)
+        .map((song) => song['relative_path']),
+    });
+  });
+}
 
 async function launch(
   dataVariable: 'HUM_DATA_DIR' | 'CADENCE_DATA_DIR' = 'HUM_DATA_DIR',
@@ -321,12 +367,27 @@ test('local library, playback, queue, widget, quick search and paused session re
     .click();
   await expect(mainWindow.getByTestId('queue-entry')).toHaveCount(1);
   await application.close();
+  expect(
+    inspectDatabase((database) =>
+      database.prepare('SELECT outcome,ended_at FROM playback_logs').all(),
+    ),
+  ).toEqual([{ outcome: 'shutdown', ended_at: expect.any(String) }]);
+  expect(
+    inspectDatabase((database) =>
+      database.prepare('SELECT status FROM app_sessions').get(),
+    ),
+  ).toMatchObject({ status: 'closed' });
   await launch();
   await expect(mainWindow.getByTestId('queue-entry')).toHaveCount(1);
   await expect(mainWindow.getByTestId('queue-entry')).toContainText('Charlie');
   const state = await mainWindow.evaluate(() => window.desktop.getState());
   expect(state.status).toBe('paused');
   expect(state.position).toBeCloseTo(5, 0);
+  expect(
+    inspectDatabase((database) =>
+      database.prepare('SELECT count(*) AS count FROM playback_logs').get(),
+    )?.['count'],
+  ).toBe(1);
   expect(await readdir(library)).toEqual(
     expect.arrayContaining(['Music', 'Playlists', 'logs']),
   );
@@ -471,7 +532,7 @@ test('widget header adds songs and collapse shrinks the native window', async ({
   });
 });
 
-test('creates and edits playlist JSON, copies artwork, queues its songs and deletes only the playlist', async ({}, testInfo) => {
+test('creates and edits SQLite playlists, copies artwork, queues its songs and deletes only the playlist', async ({}, testInfo) => {
   await selectLibrary();
   await songAction('Charlie', 'Add to queue');
   await mainWindow.getByRole('button', { name: /^Playlists/ }).click();
@@ -501,11 +562,7 @@ test('creates and edits playlist JSON, copies artwork, queues its songs and dele
   await expect(
     mainWindow.getByRole('heading', { name: 'Focus', exact: true }),
   ).toBeVisible();
-  const files = await readdir(join(library, 'Playlists'));
-  const file = files.find((name) => name.endsWith('.json'))!;
-  const first = JSON.parse(
-    await readFile(join(library, 'Playlists', file), 'utf8'),
-  );
+  const first = storedPlaylist();
   expect(first).toMatchObject({
     name: 'Focus',
     description: 'Music for building things',
@@ -522,9 +579,7 @@ test('creates and edits playlist JSON, copies artwork, queues its songs and dele
     .getByRole('button', { name: 'Focus' })
     .click();
   await expect
-    .poll(async () =>
-      JSON.parse(await readFile(join(library, 'Playlists', file), 'utf8')),
-    )
+    .poll(() => storedPlaylist(first.id))
     .toMatchObject({ tracks: ['Alpha.wav', 'Bravo.wav', 'Charlie.wav'] });
   await mainWindow.getByRole('button', { name: /^Playlists/ }).click();
   await mainWindow.getByRole('button', { name: 'Focus', exact: true }).click();
@@ -585,11 +640,9 @@ test('creates and edits playlist JSON, copies artwork, queues its songs and dele
   await mainWindow.screenshot({
     path: testInfo.outputPath('hum-playlists.png'),
   });
-  const edited = JSON.parse(
-    await readFile(join(library, 'Playlists', file), 'utf8'),
-  );
+  const edited = storedPlaylist(first.id);
   expect(edited.createdAt).toBe(first.createdAt);
-  expect(edited.image).toMatch(/^Playlists\/artwork\//);
+  expect(edited.image).toMatch(/^Images\/playlist\//);
   await mainWindow
     .getByRole('button', { name: 'Add Deep focus to queue' })
     .click();
@@ -610,6 +663,11 @@ test('creates and edits playlist JSON, copies artwork, queues its songs and dele
     mainWindow.getByRole('heading', { name: 'Deep focus', exact: true }),
   ).toHaveCount(0);
   expect(await readdir(join(library, 'Music'))).toHaveLength(3);
+  expect(
+    inspectDatabase((database) =>
+      database.prepare('SELECT count(*) AS count FROM playlists').get(),
+    )?.['count'],
+  ).toBe(0);
   expect(
     (await readdir(join(library, 'Playlists'))).filter((name) =>
       name.endsWith('.json'),
@@ -643,9 +701,16 @@ test('persists rebindable shortcuts and places quick search on the pointer displ
   await expect(
     mainWindow.getByText('Keyboard shortcuts saved.', { exact: true }),
   ).toBeVisible();
+  const preferences = inspectDatabase(
+    (database) =>
+      database
+        .prepare('SELECT json FROM documents WHERE key=?')
+        .get('settings')?.['json'],
+  );
+  if (typeof preferences !== 'string')
+    throw new Error('Preferences were not saved in SQLite.');
   expect(
-    JSON.parse(await readFile(join(data, 'settings.json'), 'utf8')).shortcuts
-      .openSearch,
+    settingsSchema.parse(JSON.parse(preferences)).shortcuts.openSearch,
   ).toBe('Control+Alt+J');
   const registered = await application.evaluate(({ globalShortcut }) =>
     globalShortcut.isRegistered('Control+Alt+J'),
@@ -697,6 +762,8 @@ test('reports malformed playlists without modifying the original JSON', async ({
 
 test('hum branding preserves legacy preferences and remains usable at minimum window size', async ({}, testInfo) => {
   await application.close();
+  for (const name of ['hum.sqlite', 'hum.sqlite-wal', 'hum.sqlite-shm'])
+    await rm(join(data, name), { force: true });
   await writeFile(
     join(data, 'settings.json'),
     JSON.stringify({

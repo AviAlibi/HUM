@@ -91,6 +91,11 @@ function instruct(instruction: AudioInstruction): void {
       options,
     );
     element.addEventListener(
+      'waiting',
+      () => send({ type: 'waiting', playbackId: generation }),
+      options,
+    );
+    element.addEventListener(
       'error',
       () =>
         fail(

@@ -15,7 +15,8 @@ import {
 import { Library } from './library';
 import { Logger } from './logger';
 import { PlaybackQueue } from './queue';
-import { readJson, writeJson, errorMessage } from './storage';
+import { readJson, errorMessage } from './storage';
+import { AppDatabase } from './database';
 import type { ShortcutManager } from './shortcuts';
 
 export interface DesktopPorts {
@@ -37,6 +38,7 @@ export interface DesktopPorts {
 export class Controller {
   readonly queue = new PlaybackQueue();
   readonly logger: Logger;
+  readonly database: AppDatabase;
   library: Library | null = null;
   shortcuts: ShortcutManager | null = null;
   state: AppState = {
@@ -45,6 +47,9 @@ export class Controller {
     settings: settingsSchema.parse({}),
     tracks: [],
     playlists: [],
+    artists: [],
+    albums: [],
+    images: [],
     current: null,
     upcoming: [],
     status: 'idle',
@@ -58,20 +63,44 @@ export class Controller {
   private desiredPlaying = false;
   private lastCheckpoint = 0;
   private audioReady = false;
+  private appSessionId: string | null = null;
+  private heartbeat: ReturnType<typeof setInterval> | null = null;
+  private closed = false;
+  private activePlay: {
+    id: string;
+    entryId: string;
+    seconds: number;
+    listeningSince: number | null;
+  } | null = null;
 
   constructor(
     private dataDirectory: string,
     private ports: DesktopPorts,
   ) {
     this.logger = new Logger(join(dataDirectory, 'logs'));
+    this.database = new AppDatabase(join(dataDirectory, 'hum.sqlite'));
   }
 
   async initialize(): Promise<void> {
     this.state.settings =
+      this.database.read('settings', settingsSchema) ??
       (await readJson(
         join(this.dataDirectory, 'settings.json'),
         settingsSchema,
-      )) ?? settingsSchema.parse({});
+      )) ??
+      settingsSchema.parse({});
+    this.database.write('settings', this.state.settings);
+    this.appSessionId = this.database.startAppSession();
+    this.heartbeat = setInterval(() => {
+      void this.serial(async () => {
+        if (this.closed) return;
+        if (this.appSessionId) this.database.heartbeat(this.appSessionId);
+        this.checkpointPlay();
+      }).catch(() => {
+        /* serial reports persistence errors. */
+      });
+    }, 30_000);
+    this.heartbeat.unref();
     const root = this.state.settings.libraryRoot;
     if (root) {
       try {
@@ -145,7 +174,7 @@ export class Controller {
   }
 
   private async saveSettings(settings = this.state.settings): Promise<void> {
-    await writeJson(join(this.dataDirectory, 'settings.json'), settings);
+    this.database.write('settings', settings);
     this.state.settings = settings;
   }
 
@@ -159,8 +188,8 @@ export class Controller {
 
   private async saveSession(): Promise<void> {
     if (this.library)
-      await writeJson(
-        this.libraryFilePath(this.library.root, 'sessions'),
+      this.database.write(
+        `queue:${this.library.libraryId}`,
         this.queue.snapshot(this.state.position),
       );
   }
@@ -177,16 +206,24 @@ export class Controller {
         root,
         (message) => this.notice(message, 'error'),
         this.libraryFilePath(root, 'track-metadata'),
+        this.database,
       );
       await library.initialize();
       await library.scan();
-      const session = await readJson(
-        this.libraryFilePath(root, 'sessions'),
+      let session = this.database.read(
+        `queue:${library.libraryId}`,
         sessionSchema,
       );
+      if (!session) {
+        session = await readJson(
+          this.libraryFilePath(root, 'sessions'),
+          sessionSchema,
+        );
+        if (session) this.database.write(`queue:${library.libraryId}`, session);
+      }
       await this.saveSession();
       await this.saveSettings({ ...this.state.settings, libraryRoot: root });
-      this.stop();
+      this.stop('library-changed');
       this.library = library;
       this.logger.setDirectory(join(root, 'logs'));
       this.queue.current = null;
@@ -204,10 +241,10 @@ export class Controller {
             'error',
           );
       }
-      this.state.tracks = library.tracks;
-      this.state.playlists = library.playlists;
+      this.refreshLibraryState();
       if (this.queue.current)
         await this.loadCurrent(false, session?.position ?? 0);
+      await this.saveSession();
       this.logger.write(
         'info',
         `Loaded library: ${root} (${library.tracks.length} songs)`,
@@ -218,7 +255,9 @@ export class Controller {
     }
   }
 
-  private stop(): void {
+  private stop(outcome = 'skipped', preservePlay = false): void {
+    if (preservePlay) this.pauseListening();
+    else this.finishPlay(outcome);
     this.desiredPlaying = false;
     this.state.playbackId++;
     this.state.position = 0;
@@ -235,14 +274,18 @@ export class Controller {
       this.ports.audio({ type, playbackId: this.state.playbackId, ...extra });
   }
 
-  private async loadCurrent(autoplay: boolean, position = 0): Promise<void> {
+  private async loadCurrent(
+    autoplay: boolean,
+    position = 0,
+    preservePlay = false,
+  ): Promise<void> {
     if (!this.queue.current) {
-      this.stop();
+      this.stop('skipped', preservePlay);
       return;
     }
     const library = this.requireLibrary();
     const trackId = this.queue.current.trackId;
-    this.stop();
+    this.stop('skipped', preservePlay);
     try {
       await library.trackPath(trackId);
       this.desiredPlaying = autoplay;
@@ -260,10 +303,74 @@ export class Controller {
         autoplay,
       });
     } catch (error) {
+      this.finishPlay('error');
       this.state.status = 'error';
       this.desiredPlaying = false;
       throw error;
     }
+  }
+
+  private refreshLibraryState(): void {
+    const library = this.requireLibrary();
+    this.state.tracks = library.tracks;
+    this.state.playlists = library.playlists;
+    this.state.artists = this.database.artists(library.libraryId);
+    this.state.albums = this.database.albums(library.libraryId);
+    this.state.images = this.database.images(library.libraryId);
+  }
+
+  private accumulateListening(): void {
+    if (this.activePlay && this.activePlay.listeningSince !== null) {
+      const current = performance.now();
+      this.activePlay.seconds +=
+        Math.max(0, current - this.activePlay.listeningSince) / 1000;
+      this.activePlay.listeningSince = current;
+    }
+  }
+  private pauseListening(): void {
+    this.accumulateListening();
+    if (this.activePlay) this.activePlay.listeningSince = null;
+  }
+  private checkpointPlay(): void {
+    this.accumulateListening();
+    if (this.activePlay)
+      this.database.updatePlay(this.activePlay.id, this.activePlay.seconds);
+  }
+  private finishPlay(outcome: string): void {
+    this.accumulateListening();
+    if (this.activePlay)
+      this.database.updatePlay(
+        this.activePlay.id,
+        this.activePlay.seconds,
+        outcome,
+      );
+    this.activePlay = null;
+  }
+  private recordPlaying(): void {
+    const current = this.queue.current;
+    if (!current || !this.appSessionId)
+      throw new Error('Cannot record playback before initialization.');
+    if (!this.activePlay) {
+      const id = this.database.startPlay(
+        this.appSessionId,
+        this.requireLibrary().libraryId,
+        current.trackId,
+        current.id,
+        this.queue.playlistPlayback?.playlistId ?? null,
+      );
+      this.activePlay = {
+        id,
+        entryId: current.id,
+        seconds: 0,
+        listeningSince: null,
+      };
+    }
+    if (this.activePlay.entryId !== current.id)
+      throw new Error(
+        'Playback history does not match the active queue occurrence.',
+      );
+    if (this.activePlay.listeningSince === null)
+      this.activePlay.listeningSince = performance.now();
   }
 
   private playlist(id: string): Playlist {
@@ -280,8 +387,7 @@ export class Controller {
     this.publish();
     try {
       await library.scan();
-      this.state.tracks = library.tracks;
-      this.state.playlists = library.playlists;
+      this.refreshLibraryState();
       const oldCurrent = this.queue.current?.id;
       const missing = this.queue.restore(
         this.queue.snapshot(this.state.position),
@@ -313,9 +419,26 @@ export class Controller {
       case 'updateTrackDetails': {
         const library = this.requireLibrary();
         await library.updateTrackDetails(command.trackId, command);
-        this.state.tracks = library.tracks;
+        this.refreshLibraryState();
         return;
       }
+      case 'chooseEntityImage': {
+        const path = await this.ports.chooseImage();
+        if (path) {
+          await this.requireLibrary().setEntityImage(
+            command.entity,
+            command.id,
+            path,
+          );
+          this.refreshLibraryState();
+        }
+        return;
+      }
+      case 'embedTrackArtwork':
+        await this.requireLibrary().embedTrackArtwork(command.trackId);
+        this.refreshLibraryState();
+        this.notice('Artwork written to the MP3 file.');
+        return;
       case 'removeTrack': {
         const library = this.requireLibrary();
         await library.removeTrack(command.trackId);
@@ -369,6 +492,10 @@ export class Controller {
           await this.loadCurrent(true);
         } else {
           this.desiredPlaying = !this.desiredPlaying;
+          if (!this.desiredPlaying) {
+            this.pauseListening();
+            this.checkpointPlay();
+          }
           this.sendAudio(this.desiredPlaying ? 'play' : 'pause');
           this.state.status = this.desiredPlaying ? 'loading' : 'paused';
         }
@@ -406,6 +533,7 @@ export class Controller {
         break;
       case 'seek':
         if (!this.queue.current) return;
+        this.accumulateListening();
         this.state.position = Math.min(command.position, this.state.duration);
         this.sendAudio('seek', { position: this.state.position });
         break;
@@ -434,6 +562,9 @@ export class Controller {
       case 'savePlaylist':
         await this.requireLibrary().savePlaylist(command);
         this.state.playlists = this.requireLibrary().playlists;
+        this.state.images = this.database.images(
+          this.requireLibrary().libraryId,
+        );
         return;
       case 'choosePlaylistImage': {
         this.playlist(command.playlistId);
@@ -557,10 +688,15 @@ export class Controller {
 
   audioEvent(event: AudioEvent): Promise<void> {
     return this.serial(async () => {
+      if (this.closed) return;
       if (event.type === 'ready') {
         this.audioReady = true;
         if (this.queue.current)
-          await this.loadCurrent(this.desiredPlaying, this.state.position);
+          await this.loadCurrent(
+            this.desiredPlaying,
+            this.state.position,
+            true,
+          );
         return;
       }
       // Each track load gets a generation. Delayed events from replaced audio
@@ -573,6 +709,7 @@ export class Controller {
           this.state.duration = event.duration;
           if (Date.now() - this.lastCheckpoint > 15_000) {
             this.lastCheckpoint = Date.now();
+            this.checkpointPlay();
             await this.saveSession();
           }
           // Do not copy the full library into every renderer twice a second.
@@ -585,20 +722,30 @@ export class Controller {
           return;
         case 'playing':
           if (!this.desiredPlaying) this.sendAudio('pause');
-          else this.state.status = 'playing';
+          else {
+            this.recordPlaying();
+            this.state.status = 'playing';
+          }
           break;
         case 'paused':
+          this.pauseListening();
           if (!this.desiredPlaying) this.state.status = 'paused';
           break;
         case 'ended':
+          this.finishPlay('completed');
           this.queue.advance();
           await this.loadCurrent(true);
           await this.saveSession();
           break;
         case 'error':
+          this.finishPlay('error');
           this.desiredPlaying = false;
           this.state.status = 'error';
           this.report(new Error(event.message));
+          break;
+        case 'waiting':
+          this.pauseListening();
+          if (this.desiredPlaying) this.state.status = 'loading';
           break;
       }
       this.publish();
@@ -612,9 +759,21 @@ export class Controller {
   }
 
   shutdown(): Promise<void> {
+    if (this.closed) return Promise.resolve();
     return this.serial(async () => {
+      if (this.closed) return;
+      if (!this.appSessionId) {
+        this.database.close();
+        this.closed = true;
+        return;
+      }
       await this.saveSession();
       await this.saveSettings();
+      this.finishPlay('shutdown');
+      if (this.appSessionId) this.database.endAppSession(this.appSessionId);
+      if (this.heartbeat) clearInterval(this.heartbeat);
+      this.database.close();
+      this.closed = true;
       this.logger.write('info', 'Player closed.');
     });
   }

@@ -1,9 +1,17 @@
-# Playlist format
+# Playlist storage and legacy migration
 
-Playlist files live directly inside the selected parent's `Playlists` directory.
-The filename can be user-chosen; the app creates new files as `<id>.json`.
-Click **Rescan** after external edits. Do not edit the same file concurrently
-with an in-app save.
+Playlists live in the profile's `hum.sqlite`: `playlists` stores details and image
+IDs, and `playlist_songs` stores ordered song references and relative paths.
+Use the editor's left-hand drag-and-drop panel (or Up/Down buttons) to reorder
+songs. Duplicate and missing entries are retained. Creation timestamps survive
+edits; update timestamps change with saves.
+
+On the first load of a library, existing JSON files directly inside its `Playlists`
+folder are imported. Their filenames may be user-chosen, and their IDs and
+timestamps are preserved. Original files stay untouched. Subsequent external JSON
+edits are not reimported, and new playlists do not create JSON files.
+
+The version-1 legacy migration format is:
 
 ```json
 {
@@ -33,14 +41,15 @@ Use forward slashes inside portable JSON paths, even on Windows. Do not include
 the leading `Music/` segment in `tracks`. Paths may not escape the selected
 directory, and images outside the parent cannot be served.
 
-Artwork chosen in the interface is copied into `Playlists/artwork`, so moving the
-whole parent directory also moves the image. Old artwork files are not
-automatically deleted; another playlist may reference them.
+Artwork chosen in the interface is copied into `Images/playlist/<playlist-id>/`
+and referenced through the `images` table. Existing valid legacy artwork is also
+copied there during migration. Old image files are not automatically deleted.
+Back up both the profile database and the library's Music/Images folders.
 
 Search for songs in the playlist window and add them to the ordered selection.
 You can remove individual entries there, or add a song directly from its
 right-click menu in the song list. Duplicate entries are allowed. For exact
-reordering, edit the playlist JSON directly. Click outside the playlist window
+reordering, drag songs in the editor or use its Up/Down controls. Click outside the playlist window
 to close it without saving pending edits.
 
 ## Adding a playlist to the queue
@@ -57,4 +66,6 @@ or edit the playlist to remove missing references.
 
 Malformed files and duplicate IDs generate notices and logs; the files are not
 overwritten or repaired automatically. Keep backups before bulk external edits.
-Deleting a playlist in hum deletes only its JSON file, not artwork or music.
+Deleting a playlist removes its database row and ordered entries, not legacy JSON,
+artwork or music. Playback logs retain the playlist's recorded name while their
+live playlist foreign key becomes null.
