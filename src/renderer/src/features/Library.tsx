@@ -8,7 +8,8 @@ import {
   Settings2,
   Upload,
 } from 'lucide-react';
-import { searchTracks, type OnlineSong } from '../../../shared/contracts';
+import type { OnlineSong } from '../../../shared/contracts';
+import { searchTracks } from './library/search-tracks';
 import {
   OnlineSongRow,
   OnlineSearchStatus,
