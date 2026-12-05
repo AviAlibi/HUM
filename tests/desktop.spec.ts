@@ -272,7 +272,8 @@ test('quick search appends to the end of the existing queue', async ({}, testInf
   expect(clicked.upcoming[3]?.trackId).toBe(target.id);
 });
 
-test('widget collapse shrinks the native window as well as hiding the queue', async ({}, testInfo) => {
+test('widget header adds songs and collapse shrinks the native window', async ({}, testInfo) => {
+  await selectLibrary();
   const widget = application
     .windows()
     .find((page) => page.url().includes('view=widget'));
@@ -290,6 +291,31 @@ test('widget collapse shrinks the native window as well as hiding the queue', as
   for (let cycle = 0; cycle < 2; cycle++) {
     await widget.getByRole('button', { name: 'Expand widget' }).click();
     await expect.poll(async () => (await bounds()).height).toBe(590);
+    const queue = widget.getByRole('region', { name: 'Playback queue' });
+    const header = queue.locator('.queue-header-actions');
+    const buttons = header.getByRole('button');
+    await expect(buttons).toHaveCount(3);
+    for (const [index, name] of [
+      'Loop queue',
+      'Add song',
+      'Clear upcoming queue',
+    ].entries()) {
+      await expect(buttons.nth(index)).toHaveAccessibleName(name);
+    }
+    const addSong = queue.getByRole('button', {
+      name: 'Add song',
+      exact: true,
+    });
+    await expect(addSong).toHaveCount(1);
+    await expect(addSong).toHaveText('');
+    await addSong.click();
+    const search = application
+      .windows()
+      .find((page) => page.url().includes('view=search'));
+    if (!search) throw new Error('Quick search window did not open.');
+    const input = search.getByRole('textbox', { name: 'Search songs' });
+    await expect(input).toBeVisible();
+    await input.press('Escape');
     await widget.getByRole('button', { name: 'Collapse widget' }).click();
     await expect(
       widget.getByRole('region', { name: 'Playback queue' }),

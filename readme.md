@@ -46,7 +46,7 @@ especially AAC/M4A variations.
 - An **Up next** flash during the last 12 seconds of playback.
 - Quick-search popup on the display containing your pointer: type, use arrow keys,
   press Enter to queue, Shift+Enter to play immediately, or Escape to dismiss.
-  Open it with the keybind, widget search icon or **Add song** in the expanded widget.
+  Open it with the keybind, widget search icon or **+** beside **Loop queue** in the expanded widget.
 - Native Windows window controls in the app header, without a second title bar.
 - Rescan progress dialog; Rescan and Import music live below the sidebar tabs.
 - Rebindable global shortcuts, system-tray controls and Stream Deck compatibility.
