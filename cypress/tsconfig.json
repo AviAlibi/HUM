@@ -1,0 +1,8 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["cypress", "node", "vite/client"]
+  },
+  "include": ["**/*.tsx", "../cypress.config.ts", "../src/renderer/env.d.ts"],
+  "exclude": []
+}

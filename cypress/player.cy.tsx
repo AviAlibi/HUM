@@ -1,0 +1,262 @@
+import { Library } from '../src/renderer/src/features/Library';
+import { Widget } from '../src/renderer/src/features/Widget';
+import { QuickSearch } from '../src/renderer/src/features/QuickSearch';
+import { Playlists } from '../src/renderer/src/features/Playlists';
+import { QueuePanel } from '../src/renderer/src/components';
+import { createPlayer, tracks } from './player';
+
+const alpha = tracks[0]!;
+const bravo = tracks[1]!;
+
+describe('song list', () => {
+  it('plays rows and exposes keyboard and right-click actions without inline controls', () => {
+    const player = createPlayer();
+    player.mount(<Library />);
+    cy.get('[role="listitem"]').first().find('button').should('have.length', 1);
+    cy.get('[aria-label="Play Alpha"]').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'playNow',
+      trackId: alpha.id,
+    });
+    cy.get('[aria-label="Play Alpha"]').trigger('keydown', {
+      key: 'F10',
+      shiftKey: true,
+    });
+    cy.focused().should('have.text', ' Add to queue');
+    cy.get('[role="menu"]').trigger('keydown', { key: 'ArrowDown' });
+    cy.focused().should('have.text', ' Edit song');
+    cy.get('[role="menu"]').trigger('keydown', { key: 'Escape' });
+    cy.get('[role="menu"]').should('not.exist');
+    cy.focused().should('have.attr', 'aria-label', 'Play Alpha');
+    cy.get('[aria-label="Play Alpha"]').rightclick();
+    cy.contains('[role="menuitem"]', 'Add to queue').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'append',
+      trackId: alpha.id,
+      placement: 'end',
+    });
+    cy.get('[aria-label="Play Alpha"]').rightclick();
+    cy.contains('[role="menuitem"]', 'Edit song').click();
+    cy.contains('label', 'Title').find('input').clear().type('Night drive');
+    cy.contains('label', 'Artist').find('input').clear().type('New artist');
+    cy.contains('button', 'Save changes').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'updateTrackDetails',
+      trackId: alpha.id,
+      title: 'Night drive',
+      artist: 'New artist',
+    });
+    cy.get('dialog').should('not.exist');
+  });
+
+  it('confirms removals and surfaces backend errors without closing the dialog', () => {
+    const player = createPlayer();
+    player.mount(<Library />);
+    cy.get('[aria-label="Play Alpha"]').rightclick();
+    cy.contains('[role="menuitem"]', 'Delete song').click();
+    cy.get('dialog').should('contain.text', 'will not be deleted');
+    cy.contains('button', 'Cancel').click();
+    cy.get('@execute').should('not.have.been.called');
+    cy.get('[aria-label="Play Alpha"]').rightclick();
+    cy.contains('[role="menuitem"]', 'Delete song').click();
+    cy.then(() => {
+      player.execute.rejects(new Error('Cannot save metadata'));
+    });
+    cy.contains('dialog button', 'Delete song').click();
+    cy.get('dialog [role="alert"]').should(
+      'contain.text',
+      'Cannot save metadata',
+    );
+    cy.contains('dialog button', 'Delete song').should('be.enabled');
+    cy.then(() => {
+      player.execute.resolves();
+    });
+    cy.contains('dialog button', 'Delete song').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'removeTrack',
+      trackId: alpha.id,
+    });
+    cy.get('dialog').should('not.exist');
+  });
+
+  it('aligns Track, Album and Length with their cells at wide and narrow widths', () => {
+    createPlayer().mount(<Library />);
+    for (const width of [1280, 900]) {
+      cy.viewport(width, 800);
+      cy.get('.track-table-heading').should(($heading) => {
+        const document = $heading[0]!.ownerDocument;
+        const columns = [
+          ['Track', '.track-copy'],
+          ['Album', '.track-album'],
+          ['Length', '.track-duration'],
+        ] as const;
+        for (const [label, selector] of columns) {
+          const heading = Array.from($heading[0]!.children).find(
+            (element) => element.textContent === label,
+          );
+          const cell = document.querySelector(`.track-row ${selector}`);
+          if (!heading || !cell) throw new Error(`Missing ${label} column.`);
+          const visible = width > 1050 || label !== 'Album';
+          expect(getComputedStyle(heading).display !== 'none').to.equal(
+            visible,
+          );
+          if (!visible) continue;
+          const a = heading.getBoundingClientRect();
+          const b = cell.getBoundingClientRect();
+          expect(label === 'Length' ? a.right : a.left).to.be.closeTo(
+            label === 'Length' ? b.right : b.left,
+            0.5,
+          );
+        }
+      });
+    }
+  });
+});
+
+describe('queue and widget', () => {
+  it('confirms clearing, reflects loop updates and keeps matching header spacing', () => {
+    const player = createPlayer({
+      current: { id: crypto.randomUUID(), trackId: alpha.id, source: 'manual' },
+      upcoming: [
+        { id: crypto.randomUUID(), trackId: bravo.id, source: 'manual' },
+      ],
+    });
+    player.mount(
+      <div style={{ display: 'flex', gap: 20 }}>
+        <QueuePanel />
+        <QueuePanel widget />
+      </div>,
+    );
+    cy.get('.queue-header-actions')
+      .should('have.length', 2)
+      .then(($headers) => {
+        const gaps = Array.from($headers).map((header) => {
+          const [first, second] = header.querySelectorAll('button');
+          if (!first || !second) throw new Error('Queue controls are missing.');
+          return (
+            second.getBoundingClientRect().left -
+            first.getBoundingClientRect().right
+          );
+        });
+        expect(gaps[0]).to.be.greaterThan(0).and.at.most(8);
+        expect(gaps[1]).to.equal(gaps[0]);
+      });
+    cy.get('[aria-label="Loop queue"]').first().click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'setLoopQueue',
+      enabled: true,
+    });
+    cy.then(() => {
+      player.publish({ ...player.state, loopQueue: true });
+    });
+    cy.get('[aria-label="Loop queue"]').should(
+      'have.attr',
+      'aria-pressed',
+      'true',
+    );
+    cy.get('[aria-label="Clear upcoming queue"]').first().click();
+    cy.contains('dialog button', 'Cancel').click();
+    cy.get('@execute').should('not.have.been.calledWithMatch', {
+      type: 'clearQueue',
+    });
+    cy.get('[aria-label="Clear upcoming queue"]').last().click();
+    cy.contains('dialog button', 'Clear queue').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'clearQueue',
+    });
+    cy.get('dialog').should('not.exist');
+    cy.get('[aria-label="Add song"]').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'openSearch',
+    });
+  });
+
+  it('expands, searches and collapses the widget through the preload contract', () => {
+    createPlayer().mount(<Widget />);
+    cy.get('[aria-label="Expand widget"]').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'expandWidget',
+      expanded: true,
+    });
+    cy.get('[aria-label="Playback queue"]').should('be.visible');
+    cy.get('[aria-label="Add song"]').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'openSearch',
+    });
+    cy.get('[aria-label="Collapse widget"]').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'expandWidget',
+      expanded: false,
+    });
+    cy.get('[aria-label="Playback queue"]').should('not.exist');
+  });
+});
+
+describe('quick search', () => {
+  it('appends at the end with Enter and plays immediately with Shift+Enter', () => {
+    createPlayer().mount(<QuickSearch />);
+    cy.get('[aria-label="Search songs"]').type('Bravo{enter}');
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'append',
+      trackId: bravo.id,
+      placement: 'end',
+    });
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'closeSearch',
+    });
+    cy.get('[aria-label="Search songs"]').clear().type('Alpha{shift+enter}');
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'playNow',
+      trackId: alpha.id,
+    });
+  });
+
+  it('does not queue an empty result and reports command failures', () => {
+    const player = createPlayer();
+    player.mount(<QuickSearch />);
+    cy.get('[aria-label="Search songs"]').type('No matching song{enter}');
+    cy.contains('No songs found').should('be.visible');
+    cy.get('@execute').should('not.have.been.called');
+    cy.then(() => {
+      player.execute.rejects(new Error('Song unavailable'));
+    });
+    cy.get('[aria-label="Search songs"]').clear().type('Alpha{enter}');
+    cy.get('[role="alert"]').should('contain.text', 'Song unavailable');
+    cy.get('@execute').should('not.have.been.calledWithMatch', {
+      type: 'closeSearch',
+    });
+  });
+});
+
+describe('playlists', () => {
+  it('dispatches whole-playlist queueing and confirms deletion requests', () => {
+    const playlist = {
+      version: 1 as const,
+      id: crypto.randomUUID(),
+      name: 'Focus',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      image: null,
+      description: '',
+      tracks: [alpha.relativePath, bravo.relativePath],
+    };
+    createPlayer({ playlists: [playlist] }).mount(<Playlists />);
+    cy.get('[aria-label="Add Focus to queue"]').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'appendPlaylist',
+      playlistId: playlist.id,
+    });
+    cy.get('[aria-label="Delete Focus"]').click();
+    cy.contains('button', 'Cancel').click();
+    cy.get('@execute').should('not.have.been.calledWithMatch', {
+      type: 'deletePlaylist',
+    });
+    cy.get('[aria-label="Delete Focus"]').click();
+    cy.contains('button', 'Delete playlist').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'deletePlaylist',
+      playlistId: playlist.id,
+    });
+    cy.get('dialog').should('not.exist');
+  });
+});
