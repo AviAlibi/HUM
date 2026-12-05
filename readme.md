@@ -155,8 +155,8 @@ packaged-app checks on hosted Windows and Mac desktops, not your own desktop.
 Supported targets are **Windows x64**, **macOS Apple Silicon (arm64)** and
 **macOS Intel (x64)**. Linux is not supported. Recipients do not need Node.js or npm.
 
-Run `npm run package` on Windows or macOS to build for that computer's OS and
-architecture. Explicit commands are also available:
+Run `npm run package` on Windows to build the x64 installer, or on macOS to build
+for that Mac's architecture. Explicit commands are also available:
 
 | Build host        | Command                            | Output under `release`          |
 | ----------------- | ---------------------------------- | ------------------------------- |
@@ -166,7 +166,7 @@ architecture. Explicit commands are also available:
 
 Build macOS installers on macOS. Electron's first binary download must complete.
 Windows users run the EXE installer; Mac users open the matching DMG and drag
-`hum.app` into Applications.
+`HUM.app` into Applications.
 
 To generate all three installers without owning both operating systems, open
 GitHub **Actions > Validate and package desktop app > Run workflow** and select
