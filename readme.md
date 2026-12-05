@@ -44,6 +44,9 @@ especially AAC/M4A variations.
 - Play/pause, seek, volume and skip.
 - Persistent queue with optional looping, removal and reordering.
 - Create, edit and delete playlists; choose artwork and queue an entire playlist.
+  Open a playlist card for its artwork, name and description, then Edit or Delete.
+  The larger editor keeps selected songs on the left: drag their handles to
+  reorder, or focus a handle and use Up/Down. Changes are saved with Save playlist.
 - Movable, always-on-top widget with expandable queue controls.
 - Smooth native expand/collapse, respecting the system's reduced-motion setting.
 - An **Up next** flash during the last 12 seconds of playback.
