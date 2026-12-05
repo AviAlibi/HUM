@@ -351,6 +351,10 @@ unpacked signed app. Existing output directories are rejected, not cleaned or
 overwritten. Failed builds leave their partial directory for inspection; choose
 a new directory for the next attempt.
 
+The app has no auto-updater. The release configuration opts out of
+electron-builder's update-manifest signing requirement; update manifests are not
+published. Authenticode signing and verification remain mandatory.
+
 The shared signing script selects `Cert:\CurrentUser\My` by thumbprint (not by
 subject or automatic certificate selection). Electron-builder invokes it after resource edits, and an after-sign hook covers
 every application EXE before archiving. Packaging invokes it again for the NSIS
