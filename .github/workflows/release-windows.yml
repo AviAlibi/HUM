@@ -1,0 +1,133 @@
+name: Signed Windows release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.event_name == 'push' || github.ref == 'refs/heads/master'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate trusted source and version
+        id: version
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          git merge-base --is-ancestor HEAD origin/master
+          if ($LASTEXITCODE -ne 0) { throw 'Release commits must already be on master.' }
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ($version -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$') {
+            throw 'Invalid release version.'
+          }
+          if ($env:GITHUB_EVENT_NAME -eq 'push' -and $env:GITHUB_REF_NAME -cne "v$version") {
+            throw 'The version tag must exactly match package.json.'
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - name: Refuse an existing release
+        if: github.event_name == 'push'
+        uses: actions/github-script@v7
+        with:
+          script: |
+            try {
+              await github.rest.repos.getReleaseByTag({...context.repo, tag: context.ref.slice('refs/tags/'.length)});
+            } catch (error) {
+              if (error.status === 404) return;
+              throw error;
+            }
+            throw new Error('This release already exists; it will not be overwritten.');
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm run test:desktop
+      - run: npm audit
+      - run: npm run test:signing
+      - name: Build and verify signed release
+        shell: pwsh
+        env:
+          CODE_SIGNING_CERT: ${{ secrets.CODE_SIGNING_CERT }}
+          CODE_SIGNING_PASSWORD: ${{ secrets.CODE_SIGNING_PASSWORD }}
+          CODE_SIGNING_THUMBPRINT: ${{ vars.CODE_SIGNING_THUMBPRINT }}
+        run: .\scripts\Release-Windows.ps1 -ImportCertificate
+      - uses: actions/upload-artifact@v4
+        with:
+          name: HUM-signed-windows
+          path: |
+            release/windows-v*/*.exe
+            release/windows-v*/*.blockmap
+            release/windows-v*/*.cer
+            release/windows-v*/SHA256SUMS.txt
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: HUM-signed-windows
+          path: artifacts
+      - name: Verify artifact checksums
+        shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $expected = @("HUM Setup $env:RELEASE_VERSION.exe", "HUM Setup $env:RELEASE_VERSION.exe.blockmap", 'HUM-CodeSigning.cer')
+          $lines = @(Get-Content artifacts\SHA256SUMS.txt)
+          if ($lines.Count -ne $expected.Count) { throw 'Unexpected checksum manifest.' }
+          foreach ($line in $lines) {
+            if ($line -notmatch '^([0-9a-f]{64})  (.+)$' -or $Matches[2] -notin $expected) {
+              throw 'Invalid checksum entry.'
+            }
+            $name = $Matches[2]
+            $hash = $Matches[1]
+            if ((Get-FileHash -LiteralPath (Join-Path artifacts $name) -Algorithm SHA256).Hash -ine $hash) {
+              throw 'Artifact checksum mismatch.'
+            }
+            $expected = @($expected | Where-Object { $_ -cne $name })
+          }
+          if ($expected.Count -ne 0 -or @(Get-ChildItem artifacts -File).Count -ne 4) {
+            throw 'Unexpected or missing release artifacts.'
+          }
+      - name: Create a new release without overwriting
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const fs = require('node:fs/promises');
+            const path = require('node:path');
+            const tag = context.ref.slice('refs/tags/'.length);
+            // Creation fails if the tag already has a release, including a draft.
+            const { data: release } = await github.rest.repos.createRelease({
+              ...context.repo, tag_name: tag, name: `Hum ${tag}`,
+              draft: true, prerelease: tag.includes('-'),
+              body: 'Windows x64. Self-signed Authenticode: not publicly trusted and does not remove SmartScreen warnings. Verify the signer thumbprint independently. SHA256SUMS.txt covers the installer, blockmap and public certificate.',
+            });
+            for (const name of await fs.readdir('artifacts')) {
+              await github.rest.repos.uploadReleaseAsset({
+                ...context.repo, release_id: release.id, name,
+                data: await fs.readFile(path.join('artifacts', name)),
+              });
+            }
+            await github.rest.repos.updateRelease({...context.repo, release_id: release.id, draft: false});
