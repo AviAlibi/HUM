@@ -1,0 +1,65 @@
+.settings-card {
+  padding: 22px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  margin-bottom: 20px;
+  background: var(--surface);
+}
+.settings-card h2 {
+  margin-bottom: 12px;
+}
+.settings-card p {
+  margin-bottom: 13px;
+  font-size: 12px;
+}
+.directory-path {
+  display: block;
+  padding: 11px;
+  background: var(--background);
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  color: var(--accent);
+  margin-bottom: 15px;
+}
+.shortcut-list {
+  margin-top: 22px;
+}
+.shortcut-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.shortcut-row label {
+  flex: 1;
+  font-size: 12px;
+}
+.shortcut-row input {
+  width: 205px;
+  font-size: 11px;
+  padding: 8px;
+  text-align: center;
+  cursor: pointer;
+}
+.shortcut-row input.recording {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.form-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+  margin-top: 20px;
+}
+.form-footer > span {
+  margin-right: auto;
+  font-size: 10px;
+}
+.form-footer .footer-start {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+}

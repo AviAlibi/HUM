@@ -1,16 +1,18 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
 import { CornerDownLeft, Music2, Plus, X } from 'lucide-react';
-import { searchTracks } from './library/search-tracks';
-import { usePlayer } from '../state';
-import { handleSongSearch } from '../song-search';
-import { EmptyState, IconButton, SearchField } from '../components';
-import { BrandMark } from '../Brand';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { searchTracks } from '@renderer/features/library';
 import {
-  OnlineSongRow,
-  OnlineSearchStatus,
-  useOnlineSongs,
   type OnlineSearchProps,
-} from '../online-songs';
+  useOnlineSongs,
+  OnlineSearchStatus,
+  OnlineSongRow,
+  handleSongSearch,
+} from '@renderer/features/online-songs';
+import { BrandMark } from '@renderer/shared/components/Brand';
+import { EmptyState } from '@renderer/shared/components/EmptyState';
+import { IconButton } from '@renderer/shared/components/IconButton';
+import { SearchField } from '@renderer/shared/components/SearchField';
+import { usePlayer } from '@renderer/shared/hooks/usePlayer';
 
 export function QuickSearch({
   onSelectOnlineSong,

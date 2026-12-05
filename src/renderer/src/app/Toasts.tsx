@@ -1,7 +1,7 @@
+import { AlertCircle, Info, LoaderCircle, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertCircle, Info, LoaderCircle, X } from 'lucide-react';
-import type { AppState } from '../../shared/contracts';
+import type { AppState } from '@shared/contracts';
 
 type Notice = AppState['notices'][number];
 

@@ -1,4 +1,4 @@
-import type { OnlineSong } from '../../shared/contracts';
+import type { OnlineSong } from '@shared/contracts';
 
 export async function handleSongSearch(song: OnlineSong): Promise<void> {
   await window.desktop.execute({

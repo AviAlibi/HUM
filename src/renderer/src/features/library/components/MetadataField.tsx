@@ -8,12 +8,12 @@ import {
   type CSSProperties,
 } from 'react';
 import { createPortal } from 'react-dom';
+import { usePlayer } from '@renderer/shared/hooks/usePlayer';
 import {
   trackDetailsSchema,
   type MetadataSuggestion,
   type MetadataSuggestionQuery,
-} from '../../shared/contracts';
-import { usePlayer } from './state';
+} from '@shared/contracts';
 
 export function MetadataField({
   field,

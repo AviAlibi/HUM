@@ -1,5 +1,5 @@
-import { bee } from '@lucide/lab';
 import { Icon } from 'lucide-react';
+import { bee } from '@lucide/lab';
 
 export function BrandMark({
   size = 24,

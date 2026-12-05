@@ -1,0 +1,226 @@
+.track-table-heading,
+.track-row {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 120px 48px;
+  column-gap: 11px;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.track-table-heading {
+  font-size: 9px;
+  letter-spacing: 1px;
+  color: var(--muted);
+}
+.track-table-heading > span:first-child {
+  grid-column: 2;
+}
+.track-table-heading > span:last-child {
+  text-align: right;
+}
+.track-row {
+  width: 100%;
+  align-items: center;
+  text-align: left;
+  background: transparent;
+}
+.all-music .track-row {
+  border-bottom: 0;
+}
+.track-row:hover,
+.track-row[aria-expanded='true'] {
+  background: var(--surface-hover);
+}
+.track-row:focus-visible {
+  outline-offset: -2px;
+}
+.track-row.active .track-copy strong {
+  color: var(--accent);
+}
+.track-artwork {
+  position: relative;
+}
+.current-track-marker {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  box-sizing: content-box;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--accent);
+}
+.track-context-menu {
+  position: fixed;
+  z-index: 20;
+  min-width: 180px;
+  padding: 4px;
+  background: var(--surface-raised);
+  border: 1px solid var(--control-border);
+  border-radius: 7px;
+}
+.track-context-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: transparent;
+  text-align: left;
+}
+.track-context-menu button:hover,
+.track-context-menu button:focus-visible {
+  outline-offset: -2px;
+}
+.track-context-menu .menu-append {
+  color: color-mix(in srgb, var(--success) 75%, var(--text));
+}
+.track-context-menu .menu-append:hover,
+.track-context-menu .menu-append:focus-visible {
+  background: color-mix(in srgb, var(--success) 16%, transparent);
+  color: var(--success);
+}
+.track-context-menu .menu-edit {
+  color: color-mix(in srgb, var(--warning) 75%, var(--text));
+}
+.track-context-menu .menu-edit:hover,
+.track-context-menu .menu-edit:focus-visible {
+  background: color-mix(in srgb, var(--warning) 16%, transparent);
+  color: var(--warning);
+}
+.track-context-menu .menu-delete {
+  color: color-mix(in srgb, var(--error) 75%, var(--text));
+}
+.track-context-menu .menu-delete:hover,
+.track-context-menu .menu-delete:focus-visible {
+  background: color-mix(in srgb, var(--error) 16%, transparent);
+  color: var(--error);
+}
+.song-art {
+  width: 48px;
+  height: 48px;
+  border-radius: 9px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  background: var(--surface-raised);
+  font-size: 22px;
+  font-weight: 300;
+}
+.song-art.small {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  font-size: 16px;
+}
+.song-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.song-artwork-editor {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.artwork-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.metadata-suggestions {
+  position: fixed;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  z-index: 30;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface-raised);
+  box-shadow: 0 6px 24px var(--backdrop);
+}
+.metadata-option {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 6px 10px;
+  text-align: left;
+  background: transparent;
+}
+.metadata-option[aria-selected='true'] {
+  background: var(--surface-hover);
+  color: var(--accent);
+}
+.metadata-option > span {
+  min-width: 0;
+}
+.metadata-option strong,
+.metadata-option small {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.metadata-option strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+.metadata-option > small {
+  flex-shrink: 0;
+}
+.metadata-option small,
+.metadata-suggestions p {
+  font-size: 11px;
+  color: var(--muted);
+}
+.metadata-suggestions p {
+  padding: 10px 12px;
+}
+.artwork-preference {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0;
+  font-size: 12px;
+}
+.track-copy {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  flex: 1;
+}
+.track-copy strong {
+  font-size: 14px;
+  font-weight: 550;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.track-copy > span {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 3px;
+}
+.track-album {
+  font-size: 12px;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.track-duration {
+  color: var(--text-muted);
+  font-size: 11px;
+  text-align: right;
+}
