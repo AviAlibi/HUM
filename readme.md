@@ -112,7 +112,9 @@ The main search bar and Quick Add show matching local songs immediately, then
 search Deezer's song catalog after a 500 ms pause. Up to ten distinct external
 recordings appear under **Online matches**, after local results; recordings
 already in your library are omitted. Queries can contain song, artist or album
-text. Search failures use toasts and offer **Retry online search** without
+text. When no local songs match, only the online section appears directly below
+search, without an empty-library message or local heading/count.
+Search failures use toasts and offer **Retry online search** without
 changing the query.
 
 Local playback/queue shortcuts stay unchanged. In Quick Add, arrows can move

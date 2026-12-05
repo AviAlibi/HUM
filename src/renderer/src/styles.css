@@ -380,6 +380,11 @@ nav button span {
   padding-top: 8px;
   border-top: 1px solid var(--border);
 }
+.online-songs.online-only {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
 .online-search-status {
   display: flex;
   align-items: center;
@@ -443,6 +448,9 @@ nav button span {
   align-items: center;
   text-align: left;
   background: transparent;
+}
+.all-music .track-row {
+  border-bottom: 0;
 }
 .track-row:hover,
 .track-row[aria-expanded='true'] {

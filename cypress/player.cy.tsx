@@ -127,6 +127,37 @@ describe('local-first online song search', () => {
     cy.get('.online-song').last().should('contain.text', 'Alpha Online 9');
   });
   for (const View of [Library, QuickSearch]) {
+    it(`shows online results directly below search without an empty-library block in ${View.name}`, () => {
+      cy.clock(0, ['setTimeout', 'clearTimeout']);
+      const player = createPlayer({ tracks: [] });
+      player.searchOnlineSongs.resolves({
+        cancelled: false,
+        matches: [external],
+      });
+      player.mount(<View />);
+      cy.get('[aria-label="Search songs"]').type('Alpha');
+      cy.get(
+        `${View === Library ? '.all-music' : '.quick-results'} .empty-state`,
+      ).should('not.exist');
+      cy.contains('In your library').should('not.exist');
+      cy.get('.collection-search > .muted').should('not.exist');
+      cy.tick(500);
+      cy.get('.online-song').should('be.visible');
+      if (View === Library)
+        cy.get('.collection-search')
+          .next()
+          .should('have.class', 'online-songs');
+      else
+        cy.get('.quick-results')
+          .children()
+          .should('have.length', 1)
+          .and('have.class', 'online-songs');
+      cy.get('[aria-label="Search songs"]').clear();
+      cy.get('.online-songs').should('not.exist');
+      cy.contains(View === Library ? 'No songs' : 'No songs found').should(
+        'be.visible',
+      );
+    });
     it(`passes complete song data to the retrieval hook in ${View.name} and waits for completion`, () => {
       cy.clock(0, ['setTimeout', 'clearTimeout']);
       const player = createPlayer();
@@ -943,6 +974,14 @@ describe('song list', () => {
     createPlayer().mount(<Library />);
     for (const width of [1280, 900]) {
       cy.viewport(width, 800);
+      cy.get('.track-row')
+        .should('have.css', 'border-top-width', '0px')
+        .and('have.css', 'border-bottom-width', '0px');
+      cy.get('.track-table-heading').should(
+        'have.css',
+        'border-bottom-width',
+        '1px',
+      );
       cy.get('.track-table-heading').should(($heading) => {
         const document = $heading[0]!.ownerDocument;
         const columns = [
@@ -1075,7 +1114,7 @@ describe('quick search', () => {
     const player = createPlayer();
     player.mount(<QuickSearch />);
     cy.get('[aria-label="Search songs"]').type('No matching song{enter}');
-    cy.contains('No local matches').should('be.visible');
+    cy.contains('No local matches').should('not.exist');
     cy.get('@execute').should('not.have.been.called');
     cy.then(() => {
       player.execute.rejects(new Error('Song unavailable'));
