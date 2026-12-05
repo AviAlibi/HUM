@@ -14,7 +14,6 @@ concurrency:
 
 jobs:
   build:
-    if: github.event_name == 'push' || github.ref == 'refs/heads/master'
     runs-on: windows-latest
     timeout-minutes: 30
     outputs:
@@ -29,6 +28,9 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
+          if ($env:GITHUB_EVENT_NAME -eq 'workflow_dispatch' -and $env:GITHUB_REF -ne 'refs/heads/master') {
+            throw 'Manual signed releases must run from master.'
+          }
           git merge-base --is-ancestor HEAD origin/master
           if ($LASTEXITCODE -ne 0) { throw 'Release commits must already be on master.' }
           $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
@@ -121,7 +123,7 @@ jobs:
             // Creation fails if the tag already has a release, including a draft.
             const { data: release } = await github.rest.repos.createRelease({
               ...context.repo, tag_name: tag, name: `Hum ${tag}`,
-              draft: true, prerelease: tag.includes('-'),
+              draft: true, prerelease: tag.split('+')[0].includes('-'),
               body: 'Windows x64. Self-signed Authenticode: not publicly trusted and does not remove SmartScreen warnings. Verify the signer thumbprint independently. SHA256SUMS.txt covers the installer, blockmap and public certificate.',
             });
             for (const name of await fs.readdir('artifacts')) {
