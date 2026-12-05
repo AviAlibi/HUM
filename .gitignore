@@ -5,6 +5,9 @@ release/
 coverage/
 test-results/
 playwright-report/
+cypress/screenshots/
+cypress/videos/
+cypress/downloads/
 *.log
 .env
 .DS_Store
