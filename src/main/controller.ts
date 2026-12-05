@@ -1,5 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { join } from 'node:path';
+import { realpath } from 'node:fs/promises';
+import { join, relative, sep } from 'node:path';
 import {
   mediaUrl,
   sessionSchema,
@@ -20,8 +21,14 @@ import { PlaybackQueue } from './queue';
 import { readJson, errorMessage } from './storage';
 import { AppDatabase } from './database';
 import type { ShortcutManager } from './shortcuts';
-import { ArtworkClient, artworkPage, validateArtworkPage } from './artwork';
+import {
+  ArtworkClient,
+  artworkPage,
+  validateArtworkPage,
+  type OnlineImage,
+} from './artwork';
 import { z } from 'zod';
+import { downloadSong } from './song-search';
 
 const artworkRetrySchema = z.object({
   signature: z.string(),
@@ -71,6 +78,11 @@ export class Controller {
     notices: [],
   };
   private tail: Promise<unknown> = Promise.resolve();
+  private downloadTail: Promise<void> = Promise.resolve();
+  private downloadAbort = new AbortController();
+  private downloadCancellationFailure: unknown;
+  private dismissedDownloadNotices = new Set<string>();
+  private shuttingDown = false;
   private desiredPlaying = false;
   private lastCheckpoint = 0;
   private audioReady = false;
@@ -148,25 +160,215 @@ export class Controller {
   private notice(message: string, level: 'error' | 'info' = 'info'): void {
     this.logger.write(level, message);
     this.state.notices = [
-      ...this.state.notices.slice(-9),
+      ...this.state.notices.filter(
+        (notice, index) =>
+          notice.pending || index >= this.state.notices.length - 9,
+      ),
       { id: randomUUID(), message, level },
     ];
     this.publish();
   }
 
-  private serial(work: () => Promise<void>): Promise<void> {
+  private updateNotice(
+    id: string,
+    message: string,
+    level: 'error' | 'info' = 'info',
+    pending = false,
+  ): void {
+    if (this.dismissedDownloadNotices.has(id)) {
+      if (!pending) this.logger.write(level, message);
+      return;
+    }
+    const current = this.state.notices.find((notice) => notice.id === id);
+    if (
+      current?.message === message &&
+      current.level === level &&
+      current.pending === pending
+    )
+      return;
+    const notice = { id, message, level, pending };
+    this.state.notices = current
+      ? this.state.notices.map((previous) =>
+          previous.id === id ? notice : previous,
+        )
+      : [...this.state.notices.slice(-9), notice];
+    if (!pending) this.logger.write(level, message);
+    this.publish();
+  }
+
+  private serial<T>(
+    work: () => Promise<T>,
+    onError: (error: unknown) => void = (error) => this.report(error),
+  ): Promise<T> {
     const next = this.tail.then(work);
     // Keep the command pipeline usable after a failed command, while callers
     // still receive the rejection and the user receives a visible error.
-    this.tail = next.catch((error: unknown) => this.report(error));
+    this.tail = next.catch(onError);
     return next;
   }
 
   dispatch(command: Command): Promise<void> {
+    if (
+      command.type === 'showLibrary' ||
+      command.type === 'toggleWidget' ||
+      command.type === 'expandWidget' ||
+      command.type === 'openSearch' ||
+      command.type === 'closeSearch' ||
+      command.type === 'dismissNotice'
+    )
+      return this.execute(command).then(
+        () => this.publish(),
+        (error: unknown) => {
+          this.report(error);
+          throw error;
+        },
+      );
+    if (command.type === 'downloadSong') {
+      if (this.closed || this.shuttingDown) {
+        const error = new Error('The player is shutting down.');
+        this.report(error);
+        return Promise.reject(error);
+      }
+      const noticeId = randomUUID();
+      const signal = this.downloadAbort.signal;
+      return new Promise<void>((resolve, reject) => {
+        const download = this.downloadTail.then(() =>
+          this.downloadAndImport(command, noticeId, resolve, signal),
+        );
+        this.downloadTail = download
+          .catch((error: unknown) => {
+            if (signal.aborted && error !== signal.reason)
+              this.downloadCancellationFailure = error;
+            this.updateNotice(noticeId, errorMessage(error), 'error');
+            reject(error);
+          })
+          .finally(() => this.dismissedDownloadNotices.delete(noticeId));
+      });
+    }
     return this.serial(async () => {
       await this.execute(command);
       this.publish();
     });
+  }
+
+  private async downloadAndImport(
+    command: Extract<Command, { type: 'downloadSong' }>,
+    noticeId: string,
+    onQueued: () => void,
+    signal: AbortSignal,
+  ): Promise<void> {
+    signal.throwIfAborted();
+    const update = (message: string) =>
+      this.updateNotice(noticeId, message, 'info', true);
+    update(`Preparing to download ${command.title}...`);
+    const library = this.requireLibrary();
+    const existing = new Set(library.tracks.map((track) => track.id));
+    const savedPath = await downloadSong(
+      command,
+      library,
+      (progress) => {
+        if (progress.status === 'finished') {
+          update(`Converting ${command.title} to MP3...`);
+          return;
+        }
+        const percent =
+          progress.percentage !== undefined &&
+          Number.isFinite(progress.percentage)
+            ? ` ${Math.min(100, Math.max(0, Math.floor(progress.percentage)))}%`
+            : '';
+        update(`Downloading ${command.title}${percent}...`);
+      },
+      signal,
+    );
+    update(`Reading song data for ${command.title}...`);
+    const track = await this.serial(
+      async () => {
+        signal.throwIfAborted();
+        if (this.library !== library)
+          throw new Error(
+            `${command.title} was saved to the previous library, but the music directory changed before it could be queued.`,
+          );
+        await library.scan([savedPath], signal);
+        this.refreshLibraryState();
+        const relativePath = relative(
+          await realpath(library.musicDirectory),
+          savedPath,
+        )
+          .split(sep)
+          .join('/');
+        let imported = library.tracks.find(
+          (song) => song.relativePath === relativePath,
+        );
+        if (!imported)
+          throw new Error(
+            `${command.title} was downloaded but could not be added to the library.`,
+          );
+        if (!existing.has(imported.id)) {
+          const trackId = imported.id;
+          await library.updateTrackDetails(trackId, command);
+          this.refreshLibraryState();
+          imported = library.tracks.find((song) => song.id === trackId);
+          if (!imported)
+            throw new Error('The downloaded song is no longer in the library.');
+        }
+        signal.throwIfAborted();
+        this.queue.append(imported.id, 'end');
+        await this.saveSession();
+        this.publish();
+        return imported;
+      },
+      (error) => this.updateNotice(noticeId, errorMessage(error), 'error'),
+    );
+    onQueued();
+    update(`Finding artwork for ${track.title}...`);
+    if (this.needsArtwork(library, track)) {
+      try {
+        const image = await this.findArtwork(track, signal);
+        if (!image) {
+          this.updateNotice(
+            noticeId,
+            `Added ${track.title} to the queue. No matching cover found.`,
+            'error',
+          );
+          return;
+        }
+        await this.serial(
+          async () => {
+            signal.throwIfAborted();
+            if (this.library !== library)
+              throw new Error(
+                'The music directory changed during artwork lookup.',
+              );
+            const current = library.tracks.find((song) => song.id === track.id);
+            if (!current)
+              throw new Error('The song was removed during artwork lookup.');
+            if (
+              current.title !== track.title ||
+              current.artistId !== track.artistId ||
+              current.albumId !== track.albumId
+            )
+              throw new Error(
+                'The song details changed during artwork lookup.',
+              );
+            if (this.needsArtwork(library, current))
+              await library.storeOnlineImage('song', track.id, image);
+            this.refreshLibraryState();
+            this.publish();
+          },
+          (error) => this.updateNotice(noticeId, errorMessage(error), 'error'),
+        );
+      } catch (error) {
+        signal.throwIfAborted();
+        throw new Error(
+          `Added ${track.title} to the queue, but artwork lookup failed: ${errorMessage(error)}`,
+          { cause: error },
+        );
+      }
+    }
+    this.updateNotice(
+      noticeId,
+      `Added ${track.title} to the queue. Song data and artwork are ready.`,
+    );
   }
 
   async bindShortcuts(): Promise<void> {
@@ -179,7 +381,7 @@ export class Controller {
 
   runShortcut(action: ShortcutAction): void {
     void this.dispatch({ type: action }).catch(() => {
-      // serial() already reports command errors to the UI and log.
+      // dispatch() already reports command errors to the UI and log.
     });
   }
 
@@ -443,16 +645,7 @@ export class Controller {
     for (const { track, artist } of tracks) {
       abort.signal.throwIfAborted();
       if (!this.needsArtwork(library, track, replaceLocal)) continue;
-      const match = await this.artwork.find({ ...track, artist }, abort.signal);
-      abort.signal.throwIfAborted();
-      const image = match?.albumImage
-        ? await this.artwork.download(
-            match.albumImage,
-            'album',
-            match.albumId,
-            abort.signal,
-          )
-        : null;
+      const image = await this.findArtwork({ ...track, artist }, abort.signal);
       await this.serial(async () => {
         if (
           this.closed ||
@@ -506,6 +699,17 @@ export class Controller {
           'error',
         );
     });
+  }
+
+  private async findArtwork(
+    track: Track,
+    signal: AbortSignal,
+  ): Promise<OnlineImage | null> {
+    const match = await this.artwork.find(track, signal);
+    signal.throwIfAborted();
+    return match?.albumImage
+      ? this.artwork.download(match.albumImage, 'album', match.albumId, signal)
+      : null;
   }
 
   private accumulateListening(): void {
@@ -887,6 +1091,12 @@ export class Controller {
         this.ports.closeSearch();
         return;
       case 'dismissNotice':
+        if (
+          this.state.notices.some(
+            (notice) => notice.id === command.id && notice.pending,
+          )
+        )
+          this.dismissedDownloadNotices.add(command.id);
         this.state.notices = this.state.notices.filter(
           (notice) => notice.id !== command.id,
         );
@@ -975,22 +1185,39 @@ export class Controller {
 
   shutdown(): Promise<void> {
     if (this.closed) return Promise.resolve();
-    return this.serial(async () => {
-      if (this.closed) return;
-      this.cancelArtwork();
-      if (!this.appSessionId) {
-        this.database.close();
-        this.closed = true;
-        return;
-      }
-      await this.saveSession();
-      await this.saveSettings();
-      this.finishPlay('shutdown');
-      if (this.appSessionId) this.database.endAppSession(this.appSessionId);
-      if (this.heartbeat) clearInterval(this.heartbeat);
-      this.database.close();
-      this.closed = true;
-      this.logger.write('info', 'Player closed.');
-    }).then(() => this.artworkTask);
+    this.shuttingDown = true;
+    this.downloadAbort.abort(
+      new Error('Download cancelled because the player is quitting.'),
+    );
+    this.cancelArtwork();
+    return this.downloadTail
+      .then(() => {
+        if (this.downloadCancellationFailure !== undefined)
+          throw this.downloadCancellationFailure;
+        return this.serial(async () => {
+          if (this.closed) return;
+          this.cancelArtwork();
+          if (!this.appSessionId) {
+            this.database.close();
+            this.closed = true;
+            return;
+          }
+          await this.saveSession();
+          await this.saveSettings();
+          this.finishPlay('shutdown');
+          if (this.appSessionId) this.database.endAppSession(this.appSessionId);
+          if (this.heartbeat) clearInterval(this.heartbeat);
+          this.database.close();
+          this.closed = true;
+          this.logger.write('info', 'Player closed.');
+        });
+      })
+      .then(() => this.artworkTask)
+      .catch((error: unknown) => {
+        this.shuttingDown = false;
+        this.downloadAbort = new AbortController();
+        this.downloadCancellationFailure = undefined;
+        throw error;
+      });
   }
 }

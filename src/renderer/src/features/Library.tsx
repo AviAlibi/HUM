@@ -16,6 +16,7 @@ import {
   type OnlineSearchProps,
 } from '../online-songs';
 import { usePlayer } from '../state';
+import { handleSongSearch } from '../song-search';
 import {
   EmptyState,
   Modal,
@@ -47,7 +48,12 @@ export function Library({
     setSelectingOnline(true);
     try {
       if (onSelectOnlineSong) await onSelectOnlineSong(song);
-      else await run({ type: 'openOnlineSong', songId: song.id });
+      else {
+        await handleSongSearch(song);
+        setQuery('');
+        setLimit(100);
+        setPage('library');
+      }
     } catch (error) {
       reportError(error);
     } finally {
@@ -215,7 +221,9 @@ export function Library({
                       song={song}
                       actionLabel={
                         onlineActionLabel ??
-                        (onSelectOnlineSong ? 'Select song' : 'Open on Deezer')
+                        (onSelectOnlineSong
+                          ? 'Select song'
+                          : 'Download & queue')
                       }
                       disabled={selectingOnline}
                       onSelect={() => void selectOnline(song)}

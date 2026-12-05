@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CornerDownLeft, Music2, Plus, X } from 'lucide-react';
 import { searchTracks } from '../../../shared/contracts';
 import { usePlayer } from '../state';
+import { handleSongSearch } from '../song-search';
 import { EmptyState, IconButton, SearchField } from '../components';
 import { BrandMark } from '../Brand';
 import {
@@ -60,8 +61,10 @@ export function QuickSearch({
         if (onSelectOnlineSong) {
           await onSelectOnlineSong(external);
           success = true;
-        } else
-          success = await run({ type: 'openOnlineSong', songId: external.id });
+        } else {
+          void handleSongSearch(external).catch(reportError);
+          success = true;
+        }
       }
       if (success) await run({ type: 'closeSearch' });
     } catch (error) {
@@ -166,7 +169,7 @@ export function QuickSearch({
                 song={song}
                 actionLabel={
                   onlineActionLabel ??
-                  (onSelectOnlineSong ? 'Select song' : 'Open on Deezer')
+                  (onSelectOnlineSong ? 'Select song' : 'Download & queue')
                 }
                 selected={activeIndex === results.length + index}
                 {...(activeIndex === results.length + index
@@ -187,7 +190,7 @@ export function QuickSearch({
             ? 'add to end'
             : onSelectOnlineSong
               ? 'select online song'
-              : 'open on Deezer'}
+              : 'download and add to end'}
         </span>
         {activeIndex < results.length && <span>Shift + Enter play now</span>}
         <span>Esc close</span>

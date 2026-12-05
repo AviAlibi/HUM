@@ -216,13 +216,15 @@ export class AppDatabase {
     libraryId: string,
     songs: ScannedSong[],
     legacy: TrackMetadata | null,
+    replaceAvailable = true,
   ): void {
     this.transaction(() => {
       if (legacy)
         for (const id of legacy.removedTrackIds) this.exclude(libraryId, id);
-      this.connection
-        .prepare('UPDATE songs SET available=0 WHERE library_id=?')
-        .run(libraryId);
+      if (replaceAvailable)
+        this.connection
+          .prepare('UPDATE songs SET available=0 WHERE library_id=?')
+          .run(libraryId);
       for (const song of songs) {
         const date = now();
         const albumId = this.album(libraryId, song.albumArtist, song.album);
