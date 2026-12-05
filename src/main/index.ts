@@ -25,6 +25,8 @@ import {
 import { errorMessage } from './storage';
 import { mediaResponse } from './media';
 import { resizeWindow } from './window-resize';
+import { captureForeground } from './foreground';
+import { SearchFocus } from './search-focus';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const isMac = process.platform === 'darwin';
@@ -57,6 +59,18 @@ let shutdownStarted = false;
 let savePositionTimer: ReturnType<typeof setTimeout> | undefined;
 const uiWindows = new Set<BrowserWindow>();
 const devUrl = process.env['ELECTRON_RENDERER_URL'];
+const searchFocus = new SearchFocus();
+
+function closeSearch(): void {
+  if (!searchWindow) return;
+  try {
+    searchFocus.close(searchWindow);
+  } catch (error) {
+    controller.report(
+      new Error(`Quick Add focus restoration failed: ${errorMessage(error)}`),
+    );
+  }
+}
 
 function observe(work: Promise<unknown>): void {
   void work.catch((error: unknown) => {
@@ -125,7 +139,8 @@ function makeWindow(
   win.on('close', (event) => {
     if (!quitting && role !== 'audio') {
       event.preventDefault();
-      win.hide();
+      if (role === 'search') closeSearch();
+      else win.hide();
     }
   });
   win.on('closed', () => uiWindows.delete(win));
@@ -150,7 +165,7 @@ function showLibrary(): void {
 function showSearch(): void {
   if (!searchWindow) return;
   if (searchWindow.isVisible() && searchWindow.isFocused()) {
-    searchWindow.hide();
+    closeSearch();
     return;
   }
   const display = screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
@@ -159,9 +174,30 @@ function showSearch(): void {
     Math.round(x + (width - 620) / 2),
     Math.round(y + Math.min(height * 0.22, 200)),
   );
-  searchWindow.show();
-  searchWindow.focus();
-  searchWindow.webContents.send('search:focus');
+  try {
+    const window = searchWindow;
+    searchFocus.open(
+      () => {
+        const previous = BrowserWindow.getFocusedWindow();
+        if (previous && previous !== window) {
+          return () => {
+            if (!previous.isDestroyed() && previous.isVisible())
+              previous.focus();
+          };
+        }
+        return captureForeground();
+      },
+      () => {
+        window.show();
+        window.focus();
+        window.webContents.send('search:focus');
+      },
+    );
+  } catch (error) {
+    controller.report(
+      new Error(`Cannot open Quick Add: ${errorMessage(error)}`),
+    );
+  }
 }
 
 function publish(state: AppState): void {
@@ -251,7 +287,7 @@ async function start(): Promise<void> {
       );
     },
     openSearch: showSearch,
-    closeSearch: () => searchWindow?.hide(),
+    closeSearch,
     openFolder: async (path) => {
       const error = await shell.openPath(path);
       if (error) throw new Error(error);
@@ -393,7 +429,9 @@ async function start(): Promise<void> {
   });
   widgetWindow.once('ready-to-show', () => widgetWindow?.showInactive());
   libraryWindow.once('ready-to-show', showLibrary);
-  searchWindow.on('blur', () => searchWindow?.hide());
+  searchWindow.on('blur', () => {
+    if (searchWindow) searchFocus.blur(searchWindow);
+  });
 
   const icon = nativeImage.createFromPath(
     join(

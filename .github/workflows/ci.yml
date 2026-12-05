@@ -49,7 +49,7 @@ jobs:
         if: runner.os == 'Windows'
         env:
           HUM_EXECUTABLE: ${{ github.workspace }}\release\win-unpacked\HUM.exe
-        run: npx playwright test --grep "local library, playback|header divider"
+        run: npx playwright test --grep "local library, playback|header divider|Quick Add returns"
       - name: Verify packaged macOS app
         if: runner.os == 'macOS'
         shell: bash
@@ -61,7 +61,7 @@ jobs:
           app="$mount/HUM.app"
           codesign --verify --deep --strict "$app"
           test "$(lipo -archs "$app/Contents/MacOS/HUM")" = "$(uname -m)"
-          HUM_EXECUTABLE="$app/Contents/MacOS/HUM" npx playwright test --grep "local library, playback|macOS native menu" --repeat-each=2
+          HUM_EXECUTABLE="$app/Contents/MacOS/HUM" npx playwright test --grep "local library, playback|macOS native menu|Quick Add returns" --repeat-each=2
       - uses: actions/upload-artifact@v4
         with:
           name: HUM-${{ matrix.target }}-${{ matrix.arch }}

@@ -27,6 +27,7 @@
   },
   "dependencies": {
     "@lucide/lab": "^0.22.0",
+    "koffi": "^3.4.0",
     "lucide-react": "^0.468.0",
     "music-metadata": "^11.0.0",
     "react": "^19.0.0",
