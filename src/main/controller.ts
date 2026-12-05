@@ -40,6 +40,7 @@ export class Controller {
   library: Library | null = null;
   shortcuts: ShortcutManager | null = null;
   state: AppState = {
+    loopQueue: false,
     settings: settingsSchema.parse({}),
     tracks: [],
     playlists: [],
@@ -84,6 +85,7 @@ export class Controller {
   snapshot(): AppState {
     return {
       ...this.state,
+      loopQueue: this.queue.loopQueue,
       current: this.queue.current,
       upcoming: [...this.queue.upcoming],
     };
@@ -187,6 +189,7 @@ export class Controller {
       this.logger.setDirectory(join(root, 'logs'));
       this.queue.current = null;
       this.queue.upcoming = [];
+      this.queue.loopQueue = false;
       if (session) {
         const missing = this.queue.restore(
           session,
@@ -351,8 +354,11 @@ export class Controller {
         }
         break;
       case 'skip':
-      case 'removeCurrent':
         this.queue.advance();
+        await this.loadCurrent(true);
+        break;
+      case 'removeCurrent':
+        this.queue.advance(false);
         await this.loadCurrent(true);
         break;
       case 'removeNext':
@@ -366,6 +372,11 @@ export class Controller {
         break;
       case 'clearQueue':
         this.queue.upcoming = [];
+        this.queue.loopQueue = false;
+        break;
+      case 'setLoopQueue':
+        this.requireLibrary();
+        this.queue.loopQueue = command.enabled;
         break;
       case 'seek':
         if (!this.queue.current) return;
@@ -427,7 +438,7 @@ export class Controller {
           throw new Error(
             'This playlist contains missing songs. Edit it or rescan the library.',
           );
-        for (const id of ids) if (id) this.queue.append(id);
+        for (const id of ids) if (id) this.queue.append(id, 'end');
         break;
       }
       case 'showLibrary':

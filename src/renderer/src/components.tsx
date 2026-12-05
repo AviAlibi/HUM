@@ -20,6 +20,7 @@ import {
   PictureInPicture2,
   Play,
   Plus,
+  Repeat,
   Search,
   SkipForward,
   Trash2,
@@ -250,6 +251,16 @@ export function QueuePanel({ widget = false }: { widget?: boolean }) {
             <span className="count">{state.upcoming.length}</span>
           </h2>
           <div className="queue-header-actions">
+            <IconButton
+              label="Loop queue"
+              aria-pressed={state.loopQueue}
+              disabled={!state.settings.libraryRoot}
+              onClick={() =>
+                void run({ type: 'setLoopQueue', enabled: !state.loopQueue })
+              }
+            >
+              <Repeat size={16} />
+            </IconButton>
             {!widget && (
               <IconButton
                 label="Show / hide widget"
@@ -357,6 +368,7 @@ export function QueuePanel({ widget = false }: { widget?: boolean }) {
         <Modal title="Clear queue?" onClose={() => setConfirmClear(false)}>
           <p>
             Remove all songs from Up next? The current song will keep playing.
+            {state.loopQueue && ' Looping will also turn off.'}
           </p>
           {clearFailed && (
             <p className="form-error" role="alert">
