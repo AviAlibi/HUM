@@ -254,6 +254,9 @@ async function start(): Promise<void> {
       return result.canceled ? null : (result.filePaths[0] ?? null);
     },
     showLibrary,
+    openExternal: async (url) => {
+      await shell.openExternal(url);
+    },
     toggleWidget: () => {
       if (widgetWindow?.isVisible()) widgetWindow.hide();
       else widgetWindow?.showInactive();

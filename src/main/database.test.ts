@@ -16,9 +16,54 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 describe('SQLite persistence', () => {
+  it('migrates version-1 image storage without losing artwork IDs, timestamps or references', () => {
+    const libraryId = database.library(join(directory, 'library'));
+    database.scanSongs(
+      libraryId,
+      [
+        {
+          id: 'song',
+          relativePath: 'Song.mp3',
+          title: 'Song',
+          artists: ['Artist'],
+          album: 'Album',
+          albumArtist: 'Artist',
+          duration: 100,
+        },
+      ],
+      null,
+    );
+    const albumId = database.tracks(libraryId)[0]!.albumId!;
+    const date = '2025-01-01T00:00:00.000Z';
+    const image = {
+      id: randomUUID(),
+      relativePath: 'Images/cover.png',
+      mimeType: 'image/png',
+      sha256: 'hash',
+      createdAt: date,
+      updatedAt: date,
+    };
+    database.attachImage(libraryId, 'album', albumId, image);
+    database.connection.exec(
+      'ALTER TABLE images DROP COLUMN provider; ALTER TABLE images DROP COLUMN source_url; ALTER TABLE images DROP COLUMN source_page; PRAGMA user_version=1;',
+    );
+    const path = database.path;
+    database.close();
+    database = new AppDatabase(path);
+    expect(database.images(libraryId)[0]).toMatchObject({
+      ...image,
+      provider: null,
+      sourceUrl: null,
+      sourcePage: null,
+    });
+    expect(database.tracks(libraryId)[0]!.imageId).toBe(image.id);
+    expect(
+      database.connection.prepare('PRAGMA foreign_key_check').all(),
+    ).toEqual([]);
+  });
   it('rejects newer schema versions without resetting existing data', () => {
     database.write('preserve', { value: 'Keep' });
-    database.connection.exec('PRAGMA user_version=2');
+    database.connection.exec('PRAGMA user_version=3');
     expect(() => new AppDatabase(database.path)).toThrow(
       'Unsupported database schema version',
     );
@@ -31,7 +76,7 @@ describe('SQLite persistence', () => {
       database.connection.prepare('PRAGMA user_version').get()?.[
         'user_version'
       ],
-    ).toBe(2);
+    ).toBe(3);
   });
   it('scopes copied playlist IDs to their library and preserves other libraries when deleting', () => {
     const libraries = ['first', 'second'].map((name) =>

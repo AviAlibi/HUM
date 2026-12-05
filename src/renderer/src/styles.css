@@ -521,6 +521,13 @@ nav button span {
   flex-wrap: wrap;
   gap: 8px;
 }
+.artwork-preference {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0;
+  font-size: 12px;
+}
 .track-copy {
   display: flex;
   flex-direction: column;

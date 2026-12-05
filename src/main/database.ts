@@ -74,8 +74,17 @@ export class AppDatabase {
           PRAGMA user_version=1;
         `);
         });
-      else if (version !== 1)
+      else if (version !== 1 && version !== 2)
         throw new Error(`Unsupported database schema version: ${version}`);
+      if (version === 0 || version === 1)
+        this.transaction(() =>
+          this.connection.exec(`
+          ALTER TABLE images ADD COLUMN provider TEXT;
+          ALTER TABLE images ADD COLUMN source_url TEXT;
+          ALTER TABLE images ADD COLUMN source_page TEXT;
+          PRAGMA user_version=2;
+        `),
+        );
     } catch (error) {
       this.connection.close();
       throw error;
@@ -324,7 +333,7 @@ export class AppDatabase {
   images(libraryId: string): ImageAsset[] {
     return this.connection
       .prepare(
-        'SELECT id,relative_path AS relativePath,mime_type AS mimeType,sha256,created_at AS createdAt,updated_at AS updatedAt FROM images WHERE library_id=?',
+        'SELECT id,relative_path AS relativePath,mime_type AS mimeType,sha256,created_at AS createdAt,updated_at AS updatedAt,provider,source_url AS sourceUrl,source_page AS sourcePage FROM images WHERE library_id=?',
       )
       .all(libraryId)
       .map((row) => imageSchema.parse(row));
@@ -332,7 +341,7 @@ export class AppDatabase {
   image(libraryId: string, id: string): ImageAsset | null {
     const row = this.connection
       .prepare(
-        'SELECT id,relative_path AS relativePath,mime_type AS mimeType,sha256,created_at AS createdAt,updated_at AS updatedAt FROM images WHERE library_id=? AND id=?',
+        'SELECT id,relative_path AS relativePath,mime_type AS mimeType,sha256,created_at AS createdAt,updated_at AS updatedAt,provider,source_url AS sourceUrl,source_page AS sourcePage FROM images WHERE library_id=? AND id=?',
       )
       .get(libraryId, id);
     return row ? imageSchema.parse(row) : null;
@@ -366,7 +375,9 @@ export class AppDatabase {
   ): void {
     this.transaction(() => {
       this.connection
-        .prepare('INSERT INTO images VALUES (?,?,?,?,?,?,?,?,?)')
+        .prepare(
+          'INSERT INTO images (id,library_id,owner_type,owner_id,relative_path,mime_type,sha256,created_at,updated_at,provider,source_url,source_page) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)',
+        )
         .run(
           image.id,
           libraryId,
@@ -377,6 +388,9 @@ export class AppDatabase {
           image.sha256,
           image.createdAt,
           image.updatedAt,
+          image.provider ?? null,
+          image.sourceUrl ?? null,
+          image.sourcePage ?? null,
         );
       const result = this.connection
         .prepare(

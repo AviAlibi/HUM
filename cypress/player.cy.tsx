@@ -3,10 +3,76 @@ import { Widget } from '../src/renderer/src/features/Widget';
 import { QuickSearch } from '../src/renderer/src/features/QuickSearch';
 import { Playlists } from '../src/renderer/src/features/Playlists';
 import { QueuePanel } from '../src/renderer/src/components';
+import { Settings } from '../src/renderer/src/features/Settings';
 import { createPlayer, tracks } from './player';
 
 const alpha = tracks[0]!;
 const bravo = tracks[1]!;
+
+describe('online artwork', () => {
+  it('discloses opt-in lookup, starts a batch and allows cancelling background requests', () => {
+    const player = createPlayer();
+    player.mount(<Settings />);
+    cy.contains('Deezer can find artist photos').should('be.visible');
+    cy.get('input[type="checkbox"]').should('not.be.checked').check();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'setAutomaticArtwork',
+      enabled: true,
+    });
+    cy.then(() =>
+      player.publish({
+        ...player.state,
+        settings: { ...player.state.settings, automaticArtwork: true },
+        artworkBusy: true,
+      }),
+    );
+    cy.get('input[type="checkbox"]').should('be.checked');
+    cy.contains('button', 'Find missing artwork now').should('be.disabled');
+    cy.contains('button', 'Cancel artwork lookup').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'cancelArtwork',
+    });
+    cy.then(() => player.publish({ ...player.state, artworkBusy: false }));
+    cy.contains('button', 'Find missing artwork now').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'findArtwork',
+    });
+  });
+  it('offers per-song artwork lookup and links the cached image to its provider source', () => {
+    const imageId = crypto.randomUUID();
+    const player = createPlayer({
+      tracks: [{ ...alpha, imageId }],
+      images: [
+        {
+          id: imageId,
+          relativePath: 'Images/cover.png',
+          mimeType: 'image/png',
+          sha256: 'hash',
+          createdAt: '2026-01-01T00:00:00.000Z',
+          updatedAt: '2026-01-01T00:00:00.000Z',
+          provider: 'deezer',
+          sourceUrl: 'https://cdn-images.dzcdn.net/images/cover/abc/image.jpg',
+          sourcePage: 'https://www.deezer.com/album/3',
+        },
+      ],
+    });
+    player.mount(<Library />);
+    cy.get('[aria-label="Play Alpha"]').rightclick();
+    cy.contains('[role="menuitem"]', 'Edit song').click();
+    cy.contains('dialog button', 'Find artwork online').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'findArtwork',
+      trackId: alpha.id,
+    });
+    cy.contains('dialog button', 'Artwork from Deezer').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'openArtworkSource',
+      imageId,
+    });
+    cy.then(() => player.publish({ ...player.state, artworkBusy: true }));
+    cy.contains('dialog button', 'Finding artwork...').should('be.disabled');
+  });
+});
 
 describe('platform title bar', () => {
   for (const platform of ['win32', 'darwin'] as const) {

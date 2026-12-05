@@ -13,13 +13,15 @@ import { createHash, randomUUID } from 'node:crypto';
 import { Controller, type DesktopPorts } from './controller';
 import { settingsSchema, type AudioInstruction } from '../shared/contracts';
 import { AppDatabase } from './database';
-import { makeMusic } from '../../tests/fixtures';
+import { ArtworkClient, type ArtworkMatch } from './artwork';
+import { makeMusic, tinyPng } from '../../tests/fixtures';
 
 let temporary: string;
 let root: string;
 let controller: Controller;
 let instructions: AudioInstruction[];
 let ports: DesktopPorts;
+let artwork: ArtworkClient;
 beforeEach(async () => {
   temporary = await mkdtemp(join(tmpdir(), 'HUM-controller-'));
   root = join(temporary, 'library');
@@ -40,9 +42,11 @@ beforeEach(async () => {
     openSearch: () => {},
     closeSearch: () => {},
     openFolder: async () => {},
+    openExternal: async () => {},
     quit: () => {},
   };
-  controller = new Controller(join(temporary, 'data'), ports);
+  artwork = new ArtworkClient();
+  controller = new Controller(join(temporary, 'data'), ports, artwork);
   await controller.initialize();
   await controller.audioEvent({ type: 'ready' });
   await controller.dispatch({ type: 'chooseRoot' });
@@ -56,6 +60,183 @@ afterEach(async () => {
 const trackId = (index: number) => controller.state.tracks[index]!.id;
 
 describe('player commands and audio coordination', () => {
+  it('keeps artwork opt-in and fills shared album/artist images without changing audio or custom covers', async () => {
+    const match: ArtworkMatch = {
+      trackId: 1,
+      artistId: 2,
+      albumId: 3,
+      artistImage: 'https://cdn-images.dzcdn.net/images/artist/abc/image.jpg',
+      albumImage: 'https://cdn-images.dzcdn.net/images/cover/abc/image.jpg',
+    };
+    const find = vi.spyOn(artwork, 'find').mockResolvedValue(match);
+    const download = vi
+      .spyOn(artwork, 'download')
+      .mockImplementation(async (url, kind, id) => ({
+        data: tinyPng,
+        provider: 'deezer',
+        sourceUrl: url,
+        sourcePage: `https://www.deezer.com/${kind}/${id}`,
+      }));
+    expect(find).not.toHaveBeenCalled();
+    await controller.dispatch({
+      type: 'updateTrackDetails',
+      trackId: trackId(0),
+      title: 'Song',
+      artist: 'Artist',
+      album: 'Album',
+    });
+    const track = controller.state.tracks.find(
+      (song) => song.title === 'Song',
+    )!;
+    const original = await readFile(join(root, 'Music', track.relativePath));
+    const cover = join(temporary, 'custom.png');
+    await writeFile(cover, tinyPng);
+    ports.chooseImage = async () => cover;
+    await controller.dispatch({
+      type: 'chooseEntityImage',
+      entity: 'album',
+      id: track.albumId!,
+    });
+    const custom = controller.database.imageFor(
+      controller.library!.libraryId,
+      'album',
+      track.albumId!,
+    )!;
+    await controller.dispatch({ type: 'findArtwork', trackId: track.id });
+    await vi.waitFor(() => expect(controller.state.artworkBusy).toBe(false), {
+      timeout: 5000,
+    });
+    expect(download).toHaveBeenCalledTimes(1);
+    expect(download.mock.calls[0]![1]).toBe('artist');
+    expect(
+      controller.database.imageFor(
+        controller.library!.libraryId,
+        'album',
+        track.albumId!,
+      )!.id,
+    ).toBe(custom.id);
+    const photo = controller.database.imageFor(
+      controller.library!.libraryId,
+      'artist',
+      track.artistId!,
+    )!;
+    expect(photo.provider).toBe('deezer');
+    expect(photo.sourcePage).toBe('https://www.deezer.com/artist/2');
+    const open = vi.spyOn(ports, 'openExternal');
+    await controller.dispatch({ type: 'openArtworkSource', imageId: photo.id });
+    expect(open).toHaveBeenCalledWith(photo.sourcePage);
+    await controller.dispatch({ type: 'findArtwork', trackId: track.id });
+    expect(find).toHaveBeenCalledTimes(1);
+    expect(await readFile(join(root, 'Music', track.relativePath))).toEqual(
+      original,
+    );
+  });
+
+  it('caches unmatched automatic searches but permits explicit retries', async () => {
+    const find = vi.spyOn(artwork, 'find').mockResolvedValue(null);
+    await controller.dispatch({
+      type: 'updateTrackDetails',
+      trackId: trackId(0),
+      title: 'Song',
+      artist: 'Artist',
+      album: 'Album',
+    });
+    const id = controller.state.tracks.find(
+      (song) => song.title === 'Song',
+    )!.id;
+    await controller.dispatch({ type: 'setAutomaticArtwork', enabled: true });
+    await vi.waitFor(() => expect(controller.state.artworkBusy).toBe(false), {
+      timeout: 5000,
+    });
+    expect(controller.state.settings.automaticArtwork).toBe(true);
+    await controller.dispatch({ type: 'rescan' });
+    expect(find).toHaveBeenCalledTimes(1);
+    await controller.dispatch({ type: 'findArtwork', trackId: id });
+    await vi.waitFor(() => expect(controller.state.artworkBusy).toBe(false), {
+      timeout: 5000,
+    });
+    expect(find).toHaveBeenCalledTimes(2);
+    expect(controller.state.notices.at(-1)?.message).toContain('unmatched');
+    await controller.shutdown();
+    const restored = new Controller(join(temporary, 'data'), ports, artwork);
+    try {
+      await restored.initialize();
+      expect(restored.library?.root).toBe(root);
+      expect(restored.state.settings.automaticArtwork).toBe(true);
+      expect(
+        restored.state.notices.some((notice) => notice.level === 'error'),
+      ).toBe(false);
+      expect(find).toHaveBeenCalledTimes(2);
+    } finally {
+      await restored.shutdown();
+    }
+  }, 15_000);
+
+  it('does not block playback while network lookup is pending and cancels cleanly', async () => {
+    let aborted = false;
+    vi.spyOn(artwork, 'find').mockImplementation(
+      (_track, signal) =>
+        new Promise((_resolve, reject) => {
+          signal.addEventListener(
+            'abort',
+            () => {
+              aborted = true;
+              reject(signal.reason);
+            },
+            { once: true },
+          );
+        }),
+    );
+    await controller.dispatch({
+      type: 'updateTrackDetails',
+      trackId: trackId(0),
+      title: 'Song',
+      artist: 'Artist',
+    });
+    const id = controller.state.tracks.find(
+      (song) => song.title === 'Song',
+    )!.id;
+    await controller.dispatch({ type: 'findArtwork', trackId: id });
+    expect(controller.state.artworkBusy).toBe(true);
+    await controller.dispatch({ type: 'playNow', trackId: id });
+    await controller.audioEvent({
+      type: 'playing',
+      playbackId: controller.state.playbackId,
+    });
+    expect(controller.state.status).toBe('playing');
+    await controller.dispatch({ type: 'cancelArtwork' });
+    expect(aborted).toBe(true);
+    expect(controller.state.artworkBusy).toBe(false);
+    expect(
+      controller.state.notices.some((notice) => notice.level === 'error'),
+    ).toBe(false);
+    await controller.shutdown();
+  });
+
+  it('reports provider errors without leaving artwork busy or poisoning later commands', async () => {
+    vi.spyOn(artwork, 'find').mockRejectedValue(
+      new Error('Deezer unavailable'),
+    );
+    await controller.dispatch({
+      type: 'updateTrackDetails',
+      trackId: trackId(0),
+      title: 'Song',
+      artist: 'Artist',
+    });
+    const id = controller.state.tracks.find(
+      (song) => song.title === 'Song',
+    )!.id;
+    await controller.dispatch({ type: 'findArtwork', trackId: id });
+    await vi.waitFor(() => expect(controller.state.artworkBusy).toBe(false), {
+      timeout: 5000,
+    });
+    expect(controller.state.notices.at(-1)).toMatchObject({
+      level: 'error',
+      message: 'Deezer unavailable',
+    });
+    await controller.dispatch({ type: 'append', trackId: id });
+    expect(controller.queue.upcoming).toHaveLength(1);
+  });
   it('does not persist defaults when legacy preferences fail validation at startup', async () => {
     const legacyData = join(temporary, 'invalid-preferences');
     const failed = new Controller(legacyData, ports);

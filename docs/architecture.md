@@ -64,25 +64,26 @@ must be supplied for public distribution. There are no Linux release targets.
 
 ## Source map
 
-| Module                            | Responsibility                                                      |
-| --------------------------------- | ------------------------------------------------------------------- |
-| `src/shared/contracts.ts`         | Zod schemas, IPC types, commands, shortcuts and search              |
-| `src/main/index.ts`               | Electron lifecycle, windows, dialogs, tray and IPC authorization    |
-| `src/main/controller.ts`          | Serialized commands, playback intent and persistence coordination   |
-| `src/main/queue.ts`               | Queue transitions and entry identities                              |
-| `src/main/library.ts`             | Directory layout, metadata scanning, imports and playlists          |
-| `src/main/database.ts`            | Versioned SQLite schema, normalized catalog, migrations and history |
-| `src/main/mp3-artwork.ts`         | Front-cover replacement preserving original ID3 frames and audio    |
-| `src/main/media.ts`               | Bounded streaming with HTTP byte-range semantics                    |
-| `src/main/storage.ts`             | Validated legacy JSON reads and atomic JSON utility                 |
-| `src/main/shortcuts.ts`           | Transactional global shortcut registration                          |
-| `src/main/logger.ts`              | Local bounded log rotation                                          |
-| `src/preload/index.ts`            | Role-specific renderer capabilities                                 |
-| `src/renderer/src/audio.ts`       | Audio element lifecycle and event translation                       |
-| `src/renderer/src/state.tsx`      | Shared React state subscription and command execution               |
-| `src/renderer/src/components.tsx` | Reusable controls, queue, notices, modal and track list             |
-| `src/renderer/src/features`       | Library, playlists, settings, widget and quick-search UI            |
-| `src/renderer/src/theme.css`      | Shared design tokens                                                |
+| Module                            | Responsibility                                                         |
+| --------------------------------- | ---------------------------------------------------------------------- |
+| `src/shared/contracts.ts`         | Zod schemas, IPC types, commands, shortcuts and search                 |
+| `src/main/index.ts`               | Electron lifecycle, windows, dialogs, tray and IPC authorization       |
+| `src/main/controller.ts`          | Serialized commands, playback intent and persistence coordination      |
+| `src/main/queue.ts`               | Queue transitions and entry identities                                 |
+| `src/main/library.ts`             | Directory layout, metadata scanning, imports and playlists             |
+| `src/main/database.ts`            | Versioned SQLite schema, normalized catalog, migrations and history    |
+| `src/main/mp3-artwork.ts`         | Front-cover replacement preserving original ID3 frames and audio       |
+| `src/main/artwork.ts`             | Typed Deezer search, conservative matching and bounded image downloads |
+| `src/main/media.ts`               | Bounded streaming with HTTP byte-range semantics                       |
+| `src/main/storage.ts`             | Validated legacy JSON reads and atomic JSON utility                    |
+| `src/main/shortcuts.ts`           | Transactional global shortcut registration                             |
+| `src/main/logger.ts`              | Local bounded log rotation                                             |
+| `src/preload/index.ts`            | Role-specific renderer capabilities                                    |
+| `src/renderer/src/audio.ts`       | Audio element lifecycle and event translation                          |
+| `src/renderer/src/state.tsx`      | Shared React state subscription and command execution                  |
+| `src/renderer/src/components.tsx` | Reusable controls, queue, notices, modal and track list                |
+| `src/renderer/src/features`       | Library, playlists, settings, widget and quick-search UI               |
+| `src/renderer/src/theme.css`      | Shared design tokens                                                   |
 
 ## Data decisions
 
@@ -141,6 +142,25 @@ excludes pauses, buffering and seek distance; progress checkpoints persist about
 every 15 seconds. Completion, skips, library changes, errors and shutdown finalize
 logs. Playlist deletion nulls the live reference while retaining its historical
 name; song exclusion never destroys its logs.
+
+Schema version 2 adds nullable image provider/source fields without altering
+existing artwork IDs or references. The automatic-artwork preference defaults
+to false when reading older settings. Deezer lookup is an opt-in main-process
+service; renderers never call the remote API or accept remote image URLs directly.
+API/HTTP/schema errors surface through controller notices. Matching requires
+known artists and checks titles, albums and durations; lookup does not rewrite
+song metadata or audio. Unknown/unmatched tracks remain unchanged.
+
+Network work runs outside the controller's serialized command chain. Only bounded
+local image writes are enqueued back into it, with checks that the library and
+song identities are still current. Custom images always win races with downloads.
+An abort controller cancels jobs on user cancellation, library changes, rescans
+and shutdown; stale results cannot attach to another library. Requests are
+throttled and have a 10-second timeout, a 1 MB search-response limit and a 10 MB
+image limit. Image downloads are HTTPS-only, restricted to Deezer's image CDN,
+and do not follow redirects. Source-page commands validate provider URLs before
+opening the browser. Negative lookup cache documents expire after 24 hours and
+are invalidated by tag changes; explicit retries bypass the cache.
 
 Quick-search append commands explicitly request end placement after all existing
 entries. Reroll commands, bindings and random generation have been removed.

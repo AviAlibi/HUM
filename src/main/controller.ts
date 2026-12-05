@@ -11,6 +11,7 @@ import {
   type Playlist,
   type PlaybackProgress,
   type ShortcutAction,
+  type Track,
 } from '../shared/contracts';
 import { Library } from './library';
 import { Logger } from './logger';
@@ -18,6 +19,17 @@ import { PlaybackQueue } from './queue';
 import { readJson, errorMessage } from './storage';
 import { AppDatabase } from './database';
 import type { ShortcutManager } from './shortcuts';
+import {
+  ArtworkClient,
+  validateArtworkPage,
+  type OnlineImage,
+} from './artwork';
+import { z } from 'zod';
+
+const artworkRetrySchema = z.object({
+  signature: z.string(),
+  retryAt: z.number(),
+});
 
 export interface DesktopPorts {
   publish(state: AppState): void;
@@ -32,6 +44,7 @@ export interface DesktopPorts {
   openSearch(): void;
   closeSearch(): void;
   openFolder(path: string): Promise<void>;
+  openExternal(url: string): Promise<void>;
   quit(): void;
 }
 
@@ -57,6 +70,7 @@ export class Controller {
     duration: 0,
     playbackId: 0,
     busy: false,
+    artworkBusy: false,
     notices: [],
   };
   private tail: Promise<unknown> = Promise.resolve();
@@ -66,6 +80,9 @@ export class Controller {
   private appSessionId: string | null = null;
   private heartbeat: ReturnType<typeof setInterval> | null = null;
   private closed = false;
+  private artworkJob: { abort: AbortController; library: Library } | null =
+    null;
+  private artworkTask: Promise<void> = Promise.resolve();
   private activePlay: {
     id: string;
     entryId: string;
@@ -76,6 +93,7 @@ export class Controller {
   constructor(
     private dataDirectory: string,
     private ports: DesktopPorts,
+    private artwork = new ArtworkClient(),
   ) {
     this.logger = new Logger(join(dataDirectory, 'logs'));
     this.database = new AppDatabase(join(dataDirectory, 'hum.sqlite'));
@@ -200,6 +218,7 @@ export class Controller {
       return;
     }
     this.state.busy = true;
+    this.cancelArtwork();
     this.publish();
     try {
       const library = new Library(
@@ -245,6 +264,8 @@ export class Controller {
       if (this.queue.current)
         await this.loadCurrent(false, session?.position ?? 0);
       await this.saveSession();
+      if (this.state.settings.automaticArtwork)
+        this.startArtwork(undefined, true);
       this.logger.write(
         'info',
         `Loaded library: ${root} (${library.tracks.length} songs)`,
@@ -319,6 +340,200 @@ export class Controller {
     this.state.images = this.database.images(library.libraryId);
   }
 
+  private cancelArtwork(): void {
+    this.artworkJob?.abort.abort();
+    this.artworkJob = null;
+    this.state.artworkBusy = false;
+  }
+
+  private needsArtwork(library: Library, track: Track): boolean {
+    return (
+      (!!track.artistId &&
+        !this.database.imageFor(library.libraryId, 'artist', track.artistId)) ||
+      !this.database.imageFor(
+        library.libraryId,
+        track.albumId ? 'album' : 'song',
+        track.albumId ?? track.id,
+      )
+    );
+  }
+
+  private startArtwork(trackId?: string, automatic = false): void {
+    const library = this.requireLibrary();
+    if (this.artworkJob)
+      throw new Error(
+        'Artwork lookup is already running. Cancel it before starting another.',
+      );
+    const artists = new Map(
+      this.database
+        .artists(library.libraryId)
+        .map((artist) => [artist.id, artist.name]),
+    );
+    const selected = trackId
+      ? library.tracks.filter((track) => track.id === trackId)
+      : library.tracks;
+    if (trackId && !selected.length) throw new Error('Song not found.');
+    if (trackId && selected[0]?.artist === 'Unknown artist')
+      throw new Error('Set the song artist before finding artwork.');
+    const tracks = selected
+      .filter(
+        (track) =>
+          track.artist !== 'Unknown artist' &&
+          this.needsArtwork(library, track),
+      )
+      .map((track) => ({
+        track,
+        artist: artists.get(track.artistId ?? '') ?? track.artist,
+      }))
+      .filter(({ track, artist }) => {
+        if (!automatic) return true;
+        const retry = this.database.read(
+          `artwork-retry:${library.libraryId}:${track.id}`,
+          artworkRetrySchema,
+        );
+        return (
+          !retry ||
+          retry.signature !==
+            JSON.stringify([
+              track.title,
+              artist,
+              track.album,
+              track.duration,
+            ]) ||
+          retry.retryAt <= Date.now()
+        );
+      });
+    if (!tracks.length) {
+      if (!automatic)
+        this.notice(
+          'No missing artwork to look up. Songs need an artist name; custom images are kept.',
+        );
+      return;
+    }
+    const job = { abort: new AbortController(), library };
+    this.artworkJob = job;
+    this.state.artworkBusy = true;
+    this.notice(
+      `Finding missing artwork for ${tracks.length} song(s) using Deezer.`,
+    );
+    this.artworkTask = this.populateArtwork(job, tracks)
+      .catch((error) => {
+        if (!job.abort.signal.aborted)
+          return this.serial(async () => {
+            if (this.artworkJob === job && !this.closed) this.report(error);
+          });
+      })
+      .finally(() =>
+        this.serial(async () => {
+          if (this.artworkJob !== job || this.closed) return;
+          this.artworkJob = null;
+          this.state.artworkBusy = false;
+          this.publish();
+        }),
+      );
+  }
+
+  private async populateArtwork(
+    job: { abort: AbortController; library: Library },
+    tracks: { track: Track; artist: string }[],
+  ): Promise<void> {
+    const { library, abort } = job;
+    let added = 0,
+      unmatched = 0;
+    for (const { track, artist } of tracks) {
+      abort.signal.throwIfAborted();
+      if (!this.needsArtwork(library, track)) continue;
+      const match = await this.artwork.find({ ...track, artist }, abort.signal);
+      abort.signal.throwIfAborted();
+      const images: {
+        owner: 'song' | 'artist' | 'album';
+        id: string;
+        image: OnlineImage;
+      }[] = [];
+      if (match) {
+        if (
+          track.artistId &&
+          match.artistImage &&
+          !this.database.imageFor(library.libraryId, 'artist', track.artistId)
+        )
+          images.push({
+            owner: 'artist',
+            id: track.artistId,
+            image: await this.artwork.download(
+              match.artistImage,
+              'artist',
+              match.artistId,
+              abort.signal,
+            ),
+          });
+        abort.signal.throwIfAborted();
+        const owner = track.albumId ? 'album' : 'song',
+          id = track.albumId ?? track.id;
+        if (
+          match.albumImage &&
+          !this.database.imageFor(library.libraryId, owner, id)
+        )
+          images.push({
+            owner,
+            id,
+            image: await this.artwork.download(
+              match.albumImage,
+              'album',
+              match.albumId,
+              abort.signal,
+            ),
+          });
+      }
+      await this.serial(async () => {
+        if (
+          this.closed ||
+          this.artworkJob !== job ||
+          abort.signal.aborted ||
+          this.library !== library
+        )
+          return;
+        const current = library.tracks.find((song) => song.id === track.id);
+        if (
+          !current ||
+          current.title !== track.title ||
+          current.artistId !== track.artistId ||
+          current.albumId !== track.albumId
+        )
+          return;
+        if (!images.length) {
+          unmatched++;
+          this.database.write(
+            `artwork-retry:${library.libraryId}:${track.id}`,
+            {
+              signature: JSON.stringify([
+                track.title,
+                artist,
+                track.album,
+                track.duration,
+              ]),
+              retryAt: Date.now() + 24 * 60 * 60 * 1000,
+            },
+          );
+        }
+        for (const image of images) {
+          if (
+            await library.storeOnlineImage(image.owner, image.id, image.image)
+          )
+            added++;
+        }
+        this.refreshLibraryState();
+        this.publish();
+      });
+    }
+    await this.serial(async () => {
+      if (this.closed || this.artworkJob !== job || abort.signal.aborted)
+        return;
+      this.notice(
+        `Added ${added} artwork image(s). ${unmatched} unmatched song(s) left unchanged.`,
+      );
+    });
+  }
+
   private accumulateListening(): void {
     if (this.activePlay && this.activePlay.listeningSince !== null) {
       const current = performance.now();
@@ -383,6 +598,7 @@ export class Controller {
 
   private async rescan(): Promise<void> {
     const library = this.requireLibrary();
+    this.cancelArtwork();
     this.state.busy = true;
     this.publish();
     try {
@@ -400,6 +616,8 @@ export class Controller {
           'error',
         );
       await this.saveSession();
+      if (this.state.settings.automaticArtwork)
+        this.startArtwork(undefined, true);
     } finally {
       this.state.busy = false;
       this.publish();
@@ -420,6 +638,32 @@ export class Controller {
         const library = this.requireLibrary();
         await library.updateTrackDetails(command.trackId, command);
         this.refreshLibraryState();
+        return;
+      }
+      case 'findArtwork':
+        this.startArtwork(command.trackId);
+        return;
+      case 'cancelArtwork':
+        this.cancelArtwork();
+        this.notice('Artwork lookup cancelled.');
+        return;
+      case 'setAutomaticArtwork':
+        await this.saveSettings({
+          ...this.state.settings,
+          automaticArtwork: command.enabled,
+        });
+        if (!command.enabled) this.cancelArtwork();
+        else if (this.library && !this.artworkJob)
+          this.startArtwork(undefined, true);
+        return;
+      case 'openArtworkSource': {
+        const image = this.database.image(
+          this.requireLibrary().libraryId,
+          command.imageId,
+        );
+        if (image?.provider !== 'deezer' || !image.sourcePage)
+          throw new Error('This image has no online artwork source.');
+        await this.ports.openExternal(validateArtworkPage(image.sourcePage));
         return;
       }
       case 'chooseEntityImage': {
@@ -762,6 +1006,7 @@ export class Controller {
     if (this.closed) return Promise.resolve();
     return this.serial(async () => {
       if (this.closed) return;
+      this.cancelArtwork();
       if (!this.appSessionId) {
         this.database.close();
         this.closed = true;
@@ -775,6 +1020,6 @@ export class Controller {
       this.database.close();
       this.closed = true;
       this.logger.write('info', 'Player closed.');
-    });
+    }).then(() => this.artworkTask);
   }
 }
