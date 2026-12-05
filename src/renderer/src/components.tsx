@@ -261,6 +261,14 @@ export function QueuePanel({ widget = false }: { widget?: boolean }) {
             >
               <Repeat size={16} />
             </IconButton>
+            {widget && (
+              <IconButton
+                label="Add song"
+                onClick={() => void run({ type: 'openSearch' })}
+              >
+                <Plus size={16} />
+              </IconButton>
+            )}
             {!widget && (
               <IconButton
                 label="Show / hide widget"
@@ -353,16 +361,6 @@ export function QueuePanel({ widget = false }: { widget?: boolean }) {
             );
           })}
         </div>
-        {widget && (
-          <div className="queue-footer">
-            <button
-              className="text-button"
-              onClick={() => void run({ type: 'openSearch' })}
-            >
-              <Plus size={14} /> Add song
-            </button>
-          </div>
-        )}
       </section>
       {confirmClear && (
         <Modal title="Clear queue?" onClose={() => setConfirmClear(false)}>
