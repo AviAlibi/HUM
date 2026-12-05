@@ -425,6 +425,7 @@ describe('player commands and audio coordination', () => {
     expect(controller.state.status).toBe('idle');
   });
 
+  // Repeated scans and durable SQLite writes can exceed 5s on hosted signing runners.
   it('keeps loop mode per library through rescans, switches and restart', async () => {
     await controller.dispatch({ type: 'setLoopQueue', enabled: true });
     await controller.dispatch({ type: 'rescan' });
@@ -444,7 +445,7 @@ describe('player commands and audio coordination', () => {
     expect(restored.snapshot().loopQueue).toBe(true);
     expect(restored.state.status).toBe('paused');
     await restored.shutdown();
-  });
+  }, 15_000);
 
   it('adds songs to the current playlist without losing existing details or duplicates', async () => {
     const first = controller.state.tracks[0]!;
