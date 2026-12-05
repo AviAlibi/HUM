@@ -126,7 +126,9 @@ export function Library({
         </div>
       </aside>
       <main className="main-content">
-        <div className="page-content">
+        <div
+          className={`page-content${page === 'library' ? ' all-music' : ''}`}
+        >
           {!state.settings.libraryRoot && (
             <div className="welcome-banner">
               <div className="welcome-icon">
@@ -158,11 +160,13 @@ export function Library({
                     setLimit(100);
                   }}
                 />
-                <span className="muted">
-                  {results.length} {online.visible ? 'local songs' : 'songs'}
-                </span>
+                {(results.length > 0 || !online.visible) && (
+                  <span className="muted">
+                    {results.length} {online.visible ? 'local songs' : 'songs'}
+                  </span>
+                )}
               </div>
-              {online.visible && (
+              {online.visible && results.length > 0 && (
                 <h3 className="search-results-heading">In your library</h3>
               )}
               {results.length ? (
@@ -186,24 +190,21 @@ export function Library({
                   )}
                 </>
               ) : (
-                <EmptyState
-                  title={
-                    query
-                      ? online.visible
-                        ? 'No local matches'
-                        : 'No songs found'
-                      : 'No songs'
-                  }
-                >
-                  <p>
-                    {query
-                      ? 'Try another title, artist or album.'
-                      : 'Import your music or put audio files in the Music folder, then rescan.'}
-                  </p>
-                </EmptyState>
+                !online.visible && (
+                  <EmptyState title={query ? 'No songs found' : 'No songs'}>
+                    <p>
+                      {query
+                        ? 'Try another title, artist or album.'
+                        : 'Import your music or put audio files in the Music folder, then rescan.'}
+                    </p>
+                  </EmptyState>
+                )
               )}
               {online.visible && (
-                <section className="online-songs" aria-label="Online songs">
+                <section
+                  className={`online-songs${results.length ? '' : ' online-only'}`}
+                  aria-label="Online songs"
+                >
                   <h3 className="search-results-heading">
                     Online matches <small>Deezer catalog</small>
                   </h3>
