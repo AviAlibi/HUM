@@ -40,15 +40,21 @@ export function createPlayer(
     duration: 0,
     playbackId: 1,
     busy: false,
+    artworkBusy: false,
     notices: [],
     ...overrides,
   };
   const listeners = new Set<(state: AppState) => void>();
   const execute = cy.stub().as('execute').resolves();
+  const suggestMetadata = cy
+    .stub()
+    .as('suggestMetadata')
+    .resolves({ cancelled: false, matches: [] });
   const api: DesktopApi = {
     platform,
     getState: async () => state,
     execute,
+    suggestMetadata,
     onState(listener) {
       listeners.add(listener);
       return () => {
@@ -59,6 +65,7 @@ export function createPlayer(
   };
   return {
     execute,
+    suggestMetadata,
     get state() {
       return state;
     },

@@ -17,13 +17,7 @@ import {
   type Playlist,
 } from '../../../shared/contracts';
 import { usePlayer } from '../state';
-import {
-  EmptyState,
-  formatTime,
-  Modal,
-  Notices,
-  SearchField,
-} from '../components';
+import { EmptyState, formatTime, Modal, SearchField } from '../components';
 
 function PlaylistArtwork({ playlist }: { playlist?: Playlist }) {
   return (
@@ -152,7 +146,6 @@ function PlaylistDetails({
         Playing a playlist replaces Up next. Add to queue on the card keeps your
         existing queue.
       </p>
-      <Notices compact />
       <div
         className="playlist-view-songs"
         role="list"

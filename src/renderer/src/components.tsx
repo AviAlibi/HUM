@@ -11,11 +11,10 @@ import {
 import { createPortal } from 'react-dom';
 import {
   ArrowDown,
-  AlertCircle,
   ArrowUp,
   Check,
   ListMusic,
-  Info,
+  LoaderCircle,
   Music2,
   Pause,
   Pencil,
@@ -30,6 +29,7 @@ import {
   X,
 } from 'lucide-react';
 import { usePlayer } from './state';
+import { MetadataField } from './MetadataField';
 import { mediaUrl, type Track, type Command } from '../../shared/contracts';
 
 export function formatTime(seconds: number): string {
@@ -78,57 +78,23 @@ export function EmptyState({
 export function SongArt({
   track,
   small = false,
+  loading = false,
 }: {
   track?: Track;
   small?: boolean;
+  loading?: boolean;
 }) {
   return (
     <div className={`song-art ${small ? 'small' : ''}`} aria-hidden="true">
       {track?.imageId ? (
         <img src={mediaUrl('image', track.imageId)} alt="" />
+      ) : loading ? (
+        <LoaderCircle className="spin" size={small ? 18 : 28} />
       ) : (
         track?.title.slice(0, 1).toUpperCase() || (
           <Music2 size={small ? 18 : 28} />
         )
       )}
-    </div>
-  );
-}
-
-export function Notices({ compact = false }: { compact?: boolean }) {
-  const { state, run, error, clearError } = usePlayer();
-  const notices = compact ? state?.notices.slice(-1) : state?.notices;
-  return (
-    <div className="notices" aria-live="polite">
-      {error && (
-        <div className="notice error" role="alert">
-          <AlertCircle size={16} className="notice-icon" aria-hidden="true" />
-          <span>{error}</span>
-          <IconButton label="Dismiss error" onClick={clearError}>
-            <X size={14} />
-          </IconButton>
-        </div>
-      )}
-      {notices?.map((notice) => (
-        <div
-          key={notice.id}
-          className={`notice ${notice.level}`}
-          role={notice.level === 'error' ? 'alert' : 'status'}
-        >
-          {notice.level === 'error' ? (
-            <AlertCircle size={16} className="notice-icon" aria-hidden="true" />
-          ) : (
-            <Info size={16} className="notice-icon" aria-hidden="true" />
-          )}
-          <span>{notice.message}</span>
-          <IconButton
-            label="Dismiss notification"
-            onClick={() => void run({ type: 'dismissNotice', id: notice.id })}
-          >
-            <X size={14} />
-          </IconButton>
-        </div>
-      ))}
     </div>
   );
 }
@@ -238,10 +204,9 @@ export function PlaybackControls({ compact = false }: { compact?: boolean }) {
 }
 
 export function QueuePanel({ widget = false }: { widget?: boolean }) {
-  const { state, run, error, clearError } = usePlayer();
+  const { state, run } = usePlayer();
   const [confirmClear, setConfirmClear] = useState(false);
   const [clearing, setClearing] = useState(false);
-  const [clearFailed, setClearFailed] = useState(false);
   if (!state) return null;
   const byId = new Map(state.tracks.map((track) => [track.id, track]));
   const current = state.current ? byId.get(state.current.trackId) : undefined;
@@ -287,7 +252,6 @@ export function QueuePanel({ widget = false }: { widget?: boolean }) {
               label="Clear upcoming queue"
               disabled={!state.upcoming.length}
               onClick={() => {
-                setClearFailed(false);
                 setConfirmClear(true);
               }}
             >
@@ -374,11 +338,6 @@ export function QueuePanel({ widget = false }: { widget?: boolean }) {
             Remove all songs from Up next? The current song will keep playing.
             {state.loopQueue && ' Looping will also turn off.'}
           </p>
-          {clearFailed && (
-            <p className="form-error" role="alert">
-              {error || 'Could not clear the queue.'}
-            </p>
-          )}
           <div className="form-footer">
             <button
               className="button secondary"
@@ -392,13 +351,10 @@ export function QueuePanel({ widget = false }: { widget?: boolean }) {
               className="button danger"
               disabled={clearing}
               onClick={() => {
-                clearError();
-                setClearFailed(false);
                 setClearing(true);
                 void run({ type: 'clearQueue' }).then((success) => {
                   setClearing(false);
                   if (success) setConfirmClear(false);
-                  else setClearFailed(true);
                 });
               }}
             >
@@ -411,27 +367,28 @@ export function QueuePanel({ widget = false }: { widget?: boolean }) {
   );
 }
 
-function TrackEditor({ track, onClose }: { track: Track; onClose(): void }) {
-  const { state, run, error, clearError } = usePlayer();
+export function TrackEditor({
+  track,
+  onClose,
+}: {
+  track: Track;
+  onClose(): void;
+}) {
+  const { state, run } = usePlayer();
   const [title, setTitle] = useState(track.title);
   const [artist, setArtist] = useState(
     track.artist === 'Unknown artist' ? '' : track.artist,
   );
   const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
   const [album, setAlbum] = useState(track.album);
-  const [confirmArtwork, setConfirmArtwork] = useState(false);
   const liveTrack = state?.tracks.find((item) => item.id === track.id) ?? track;
-  const artistId = liveTrack.artistId;
-  const albumId = liveTrack.albumId;
+  const hasDeezerArtwork = state?.images.some(
+    (image) => image.id === liveTrack.imageId && image.provider === 'deezer',
+  );
   const artworkAction = (command: Command): void => {
-    clearError();
-    setFailed(false);
     setSaving(true);
-    void run(command).then((success) => {
+    void run(command).then(() => {
       setSaving(false);
-      setFailed(!success);
-      if (success) setConfirmArtwork(false);
     });
   };
   return (
@@ -439,8 +396,6 @@ function TrackEditor({ track, onClose }: { track: Track; onClose(): void }) {
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          clearError();
-          setFailed(false);
           setSaving(true);
           void run({
             type: 'updateTrackDetails',
@@ -451,44 +406,35 @@ function TrackEditor({ track, onClose }: { track: Track; onClose(): void }) {
           }).then((success) => {
             setSaving(false);
             if (success) onClose();
-            else setFailed(true);
           });
         }}
       >
-        <label className="field">
-          Title
-          <input
-            autoFocus
-            required
-            maxLength={200}
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
+        {(['title', 'artist', 'album'] as const).map((field) => (
+          <MetadataField
+            key={field}
+            field={field}
+            value={
+              field === 'title' ? title : field === 'artist' ? artist : album
+            }
+            onChange={
+              field === 'title'
+                ? setTitle
+                : field === 'artist'
+                  ? setArtist
+                  : setAlbum
+            }
+            onSelect={(suggestion) => {
+              if (field === 'title') {
+                setTitle(suggestion.title);
+                setArtist(suggestion.artist);
+                setAlbum(suggestion.album);
+              } else if (field === 'artist') setArtist(suggestion.artist);
+              else setAlbum(suggestion.album);
+            }}
           />
-        </label>
-        <label className="field">
-          Artist
-          <input
-            maxLength={200}
-            value={artist}
-            onChange={(event) => setArtist(event.target.value)}
-            placeholder="Artist name"
-          />
-        </label>
-        <p className="hint">
-          Details and image choices are saved in hum. Audio files change only
-          when you confirm writing MP3 artwork.
-        </p>
-        <label className="field">
-          Album
-          <input
-            maxLength={200}
-            value={album}
-            onChange={(event) => setAlbum(event.target.value)}
-            placeholder="Album name"
-          />
-        </label>
+        ))}
         <div className="song-artwork-editor">
-          <SongArt track={liveTrack} />
+          <SongArt track={liveTrack} loading={state?.artworkBusy ?? false} />
           <div className="artwork-actions">
             <button
               type="button"
@@ -504,90 +450,29 @@ function TrackEditor({ track, onClose }: { track: Track; onClose(): void }) {
             >
               Choose song artwork
             </button>
-            {artistId && (
+            {!hasDeezerArtwork && (
               <button
                 type="button"
                 className="button secondary"
                 disabled={
                   saving ||
+                  state?.artworkBusy ||
+                  title !== track.title ||
                   artist !==
-                    (track.artist === 'Unknown artist' ? '' : track.artist)
+                    (track.artist === 'Unknown artist' ? '' : track.artist) ||
+                  album !== track.album
                 }
                 onClick={() =>
-                  artworkAction({
-                    type: 'chooseEntityImage',
-                    entity: 'artist',
-                    id: artistId,
-                  })
+                  artworkAction({ type: 'findArtwork', trackId: track.id })
                 }
               >
-                Choose artist artwork
-              </button>
-            )}
-            {albumId && (
-              <button
-                type="button"
-                className="button secondary"
-                disabled={saving || album !== track.album}
-                onClick={() =>
-                  artworkAction({
-                    type: 'chooseEntityImage',
-                    entity: 'album',
-                    id: albumId,
-                  })
-                }
-              >
-                Choose album artwork
+                {state?.artworkBusy
+                  ? 'Finding artwork...'
+                  : 'Find artwork online'}
               </button>
             )}
           </div>
         </div>
-        {/\.mp3$/i.test(track.relativePath) &&
-          (confirmArtwork ? (
-            <section aria-label="Confirm MP3 artwork">
-              <p className="hint">
-                Replace the original MP3's embedded cover with this artwork?
-                Other tags and audio are preserved.
-              </p>
-              <div className="artwork-actions">
-                <button
-                  type="button"
-                  className="button secondary"
-                  disabled={saving}
-                  onClick={() => setConfirmArtwork(false)}
-                >
-                  Cancel writing
-                </button>
-                <button
-                  type="button"
-                  className="button primary"
-                  disabled={saving}
-                  onClick={() =>
-                    artworkAction({
-                      type: 'embedTrackArtwork',
-                      trackId: track.id,
-                    })
-                  }
-                >
-                  Confirm writing MP3 artwork
-                </button>
-              </div>
-            </section>
-          ) : (
-            <button
-              type="button"
-              className="button secondary"
-              disabled={saving || !liveTrack.imageId}
-              onClick={() => setConfirmArtwork(true)}
-            >
-              Write artwork to MP3
-            </button>
-          ))}
-        {failed && (
-          <p className="form-error" role="alert">
-            {error || 'Could not save song details.'}
-          </p>
-        )}
         <div className="form-footer">
           <button type="button" className="button secondary" onClick={onClose}>
             Cancel
@@ -715,9 +600,8 @@ function PlaylistSelector({
   track: Track;
   onClose(): void;
 }) {
-  const { state, run, error, clearError } = usePlayer();
+  const { state, run } = usePlayer();
   const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
   return (
     <Modal
       title={`Add ${track.title} to playlist`}
@@ -732,8 +616,6 @@ function PlaylistSelector({
               key={playlist.id}
               disabled={saving}
               onClick={() => {
-                clearError();
-                setFailed(false);
                 setSaving(true);
                 void run({
                   type: 'addTrackToPlaylist',
@@ -742,7 +624,6 @@ function PlaylistSelector({
                 }).then((success) => {
                   setSaving(false);
                   if (success) onClose();
-                  else setFailed(true);
                 });
               }}
             >
@@ -753,19 +634,13 @@ function PlaylistSelector({
       ) : (
         <p>No playlists yet. Create one from the Playlists page.</p>
       )}
-      {failed && (
-        <p className="form-error" role="alert">
-          {error || 'Could not add song to playlist.'}
-        </p>
-      )}
     </Modal>
   );
 }
 
 function TrackRemoval({ track, onClose }: { track: Track; onClose(): void }) {
-  const { run, error, clearError } = usePlayer();
+  const { run } = usePlayer();
   const [removing, setRemoving] = useState(false);
-  const [failed, setFailed] = useState(false);
   return (
     <Modal title="Delete song?" {...(removing ? {} : { onClose })}>
       <p>
@@ -773,11 +648,6 @@ function TrackRemoval({ track, onClose }: { track: Track; onClose(): void }) {
         playlist files will not be deleted. The song will stay removed after
         rescanning.
       </p>
-      {failed && (
-        <p className="form-error" role="alert">
-          {error || 'Could not remove song.'}
-        </p>
-      )}
       <div className="form-footer">
         <button
           className="button secondary"
@@ -790,14 +660,11 @@ function TrackRemoval({ track, onClose }: { track: Track; onClose(): void }) {
           className="button danger"
           disabled={removing}
           onClick={() => {
-            clearError();
-            setFailed(false);
             setRemoving(true);
             void run({ type: 'removeTrack', trackId: track.id }).then(
               (success) => {
                 setRemoving(false);
                 if (success) onClose();
-                else setFailed(true);
               },
             );
           }}
