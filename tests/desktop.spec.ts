@@ -99,7 +99,7 @@ async function selectLibrary(): Promise<void> {
 
 async function songAction(
   title: string,
-  action: 'Add to queue' | 'Edit song' | 'Delete song',
+  action: 'Add to queue' | 'Add to playlist' | 'Edit song' | 'Delete song',
 ): Promise<void> {
   await mainWindow
     .getByRole('button', { name: `Play ${title}`, exact: true })
@@ -375,8 +375,18 @@ test('creates and edits playlist JSON, copies artwork, queues its songs and dele
   await mainWindow
     .getByRole('textbox', { name: 'Description' })
     .fill('Music for building things');
-  await mainWindow.getByRole('checkbox', { name: /Alpha/ }).check();
-  await mainWindow.getByRole('checkbox', { name: /Bravo/ }).check();
+  const search = mainWindow.getByRole('dialog').getByRole('textbox', {
+    name: 'Search songs',
+  });
+  await expect(mainWindow.getByLabel('Search results')).toHaveCount(0);
+  await search.fill('Alpha');
+  await mainWindow
+    .getByRole('button', { name: 'Add Alpha to playlist' })
+    .click();
+  await search.fill('Bravo');
+  await mainWindow
+    .getByRole('button', { name: 'Add Bravo to playlist' })
+    .click();
   await mainWindow.screenshot({
     path: testInfo.outputPath('hum-playlist-dialog.png'),
   });
@@ -398,7 +408,33 @@ test('creates and edits playlist JSON, copies artwork, queues its songs and dele
   expect(first.createdAt).toBeTruthy();
   expect(first.updatedAt).toBeTruthy();
 
-  await mainWindow.getByRole('button', { name: 'Edit Focus' }).click();
+  await mainWindow.getByRole('button', { name: /^All music/ }).click();
+  await songAction('Charlie', 'Add to playlist');
+  await mainWindow
+    .getByRole('dialog', { name: 'Add Charlie to playlist' })
+    .getByRole('button', { name: 'Focus' })
+    .click();
+  await expect
+    .poll(async () =>
+      JSON.parse(await readFile(join(library, 'Playlists', file), 'utf8')),
+    )
+    .toMatchObject({ tracks: ['Alpha.wav', 'Bravo.wav', 'Charlie.wav'] });
+  await mainWindow.getByRole('button', { name: /^Playlists/ }).click();
+  await mainWindow.getByRole('button', { name: 'Focus', exact: true }).click();
+  const editor = mainWindow.getByRole('dialog', { name: 'Edit playlist' });
+  await editor.click({ position: { x: 5, y: 5 } });
+  await expect(editor).toBeVisible();
+  const bounds = await editor.boundingBox();
+  if (!bounds) throw new Error('Playlist dialog is not visible.');
+  await mainWindow.mouse.move(bounds.x + 5, bounds.y + 5);
+  await mainWindow.mouse.down();
+  await mainWindow.mouse.move(bounds.x - 10, bounds.y + 10);
+  await mainWindow.mouse.up();
+  await expect(editor).toBeVisible();
+  await mainWindow.mouse.click(bounds.x - 10, bounds.y + 10);
+  await expect(editor).toHaveCount(0);
+
+  await mainWindow.getByRole('button', { name: 'Focus', exact: true }).click();
   await mainWindow
     .getByRole('textbox', { name: 'Name', exact: true })
     .fill('Deep focus');
@@ -421,8 +457,12 @@ test('creates and edits playlist JSON, copies artwork, queues its songs and dele
     });
   }, cover);
   await mainWindow
+    .getByRole('button', { name: 'Deep focus', exact: true })
+    .click();
+  await mainWindow
     .getByRole('button', { name: 'Change artwork for Deep focus' })
     .click();
+  await mainWindow.getByRole('button', { name: 'Close dialog' }).click();
   await expect(
     mainWindow.getByRole('img', { name: 'Deep focus artwork' }),
   ).toBeVisible();
@@ -439,10 +479,13 @@ test('creates and edits playlist JSON, copies artwork, queues its songs and dele
     .click();
   await expect(
     mainWindow.getByTestId('queue-entry').locator('.track-copy strong'),
-  ).toHaveText(['Charlie', 'Alpha', 'Bravo']);
+  ).toHaveText(['Charlie', 'Alpha', 'Bravo', 'Charlie']);
   expect(
     (await mainWindow.evaluate(() => window.desktop.getState())).current,
   ).toBeNull();
+  await mainWindow
+    .getByRole('button', { name: 'Deep focus', exact: true })
+    .click();
   await mainWindow.getByRole('button', { name: 'Delete Deep focus' }).click();
   await mainWindow
     .getByRole('button', { name: 'Delete playlist', exact: true })

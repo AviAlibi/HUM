@@ -160,6 +160,46 @@ describe('player commands and audio coordination', () => {
     expect(restored.state.status).toBe('paused');
   });
 
+  it('adds songs to the current playlist without losing existing details or duplicates', async () => {
+    const first = controller.state.tracks[0]!;
+    const second = controller.state.tracks[1]!;
+    await controller.dispatch({
+      type: 'savePlaylist',
+      name: 'Mix',
+      description: 'Favorites',
+      tracks: [first.relativePath],
+    });
+    const playlist = controller.state.playlists[0]!;
+    await controller.dispatch({
+      type: 'addTrackToPlaylist',
+      playlistId: playlist.id,
+      trackId: second.id,
+    });
+    await controller.dispatch({
+      type: 'addTrackToPlaylist',
+      playlistId: playlist.id,
+      trackId: first.id,
+    });
+    expect(controller.state.playlists[0]).toMatchObject({
+      id: playlist.id,
+      name: 'Mix',
+      description: 'Favorites',
+      tracks: [first.relativePath, second.relativePath, first.relativePath],
+    });
+    await expect(
+      controller.dispatch({
+        type: 'addTrackToPlaylist',
+        playlistId: playlist.id,
+        trackId: 'missing',
+      }),
+    ).rejects.toThrow('Song not found');
+    expect(controller.state.playlists[0]!.tracks).toEqual([
+      first.relativePath,
+      second.relativePath,
+      first.relativePath,
+    ]);
+  });
+
   it('appends a full playlist at the tail in order with duplicates, without interrupting playback', async () => {
     const paths = [2, 0, 2].map(
       (index) => controller.state.tracks[index]!.relativePath,

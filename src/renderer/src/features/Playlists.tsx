@@ -1,25 +1,21 @@
 import { useState } from 'react';
-import { ImagePlus, ListMusic, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ImagePlus, ListMusic, Plus, Trash2 } from 'lucide-react';
 import {
   mediaUrl,
   searchTracks,
   type Playlist,
 } from '../../../shared/contracts';
 import { usePlayer } from '../state';
-import {
-  EmptyState,
-  IconButton,
-  Modal,
-  SavedIndicator,
-  SearchField,
-} from '../components';
+import { EmptyState, Modal, SavedIndicator, SearchField } from '../components';
 
 function PlaylistEditor({
   playlist,
   onClose,
+  onDelete,
 }: {
   playlist?: Playlist;
   onClose(): void;
+  onDelete?(): void;
 }) {
   const { state, run } = usePlayer();
   const [name, setName] = useState(playlist?.name ?? '');
@@ -28,12 +24,14 @@ function PlaylistEditor({
   const [query, setQuery] = useState('');
   const [saving, setSaving] = useState(false);
   if (!state) return null;
-  const available = new Set(state.tracks.map((track) => track.relativePath));
-  const missing = selected.filter((path) => !available.has(path));
+  const tracksByPath = new Map(
+    state.tracks.map((track) => [track.relativePath, track]),
+  );
+  const results = query.trim() ? searchTracks(state.tracks, query) : [];
   return (
     <Modal
       title={playlist ? 'Edit playlist' : 'Create a playlist'}
-      onClose={onClose}
+      {...(saving ? {} : { onClose, closeOnBackdrop: true })}
     >
       <form
         onSubmit={(event) => {
@@ -78,47 +76,113 @@ function PlaylistEditor({
           </h3>
           <span className="muted">Selected in order</span>
         </div>
-        <SearchField value={query} onChange={setQuery} />
-        <div className="song-picker">
-          {missing.map((path) => (
-            <label key={path} className="checkbox-row missing">
-              <input
-                type="checkbox"
-                checked
-                onChange={() =>
-                  setSelected(selected.filter((item) => item !== path))
-                }
-              />
-              <span>Missing: {path}</span>
-            </label>
-          ))}
-          {searchTracks(state.tracks, query).map((track) => (
-            <label className="checkbox-row" key={track.id}>
-              <input
-                type="checkbox"
-                checked={selected.includes(track.relativePath)}
-                onChange={(event) =>
-                  setSelected(
-                    event.target.checked
-                      ? [...selected, track.relativePath]
-                      : selected.filter((path) => path !== track.relativePath),
-                  )
-                }
-              />
-              <span>
-                {track.title}
-                <small>{track.artist}</small>
-              </span>
-            </label>
-          ))}
-          {!state.tracks.length && (
-            <p className="muted">
-              You can add songs after importing some music.
-            </p>
-          )}
+        <div
+          onKeyDown={(event) => {
+            if (
+              event.key === 'Enter' &&
+              event.target instanceof HTMLInputElement
+            )
+              event.preventDefault();
+          }}
+        >
+          <SearchField
+            value={query}
+            onChange={setQuery}
+            placeholder="Search songs to add..."
+          />
         </div>
+        {!query.trim() && (
+          <p className="song-picker-hint muted">
+            {state.tracks.length
+              ? 'Search for a song to add it to this playlist.'
+              : 'Import music before adding songs.'}
+          </p>
+        )}
+        {query.trim() && (
+          <div className="song-picker" aria-label="Search results">
+            {results.slice(0, 50).map((track) => (
+              <div className="song-picker-row" key={track.id}>
+                <span>
+                  {track.title}
+                  <small>{track.artist}</small>
+                </span>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label={`Add ${track.title} to playlist`}
+                  onClick={() =>
+                    setSelected((previous) => [...previous, track.relativePath])
+                  }
+                >
+                  <Plus size={16} />
+                </button>
+              </div>
+            ))}
+            {!results.length && <p className="muted">No songs found.</p>}
+            {results.length > 50 && (
+              <p className="muted">
+                Showing the first 50 results. Refine your search to see more.
+              </p>
+            )}
+          </div>
+        )}
+        {selected.length > 0 && (
+          <div className="song-picker" aria-label="Selected songs">
+            {selected.map((path, index) => {
+              const track = tracksByPath.get(path);
+              return (
+                <div className="song-picker-row" key={`${index}:${path}`}>
+                  <span className={track ? undefined : 'missing'}>
+                    {track?.title ?? `Missing: ${path}`}
+                    {track && <small>{track.artist}</small>}
+                  </span>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={`Remove ${track?.title ?? path} from playlist`}
+                    onClick={() =>
+                      setSelected((previous) =>
+                        previous.filter((_, position) => position !== index),
+                      )
+                    }
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
         <div className="form-footer">
-          <span className="muted">Artwork can be added after saving.</span>
+          {playlist ? (
+            <div className="footer-start">
+              <button
+                type="button"
+                className="button secondary"
+                aria-label={`Change artwork for ${playlist.name}`}
+                onClick={() =>
+                  void run({
+                    type: 'choosePlaylistImage',
+                    playlistId: playlist.id,
+                  })
+                }
+              >
+                <ImagePlus size={14} /> Artwork
+              </button>
+              {onDelete && (
+                <button
+                  type="button"
+                  className="button danger"
+                  aria-label={`Delete ${playlist.name}`}
+                  onClick={onDelete}
+                >
+                  <Trash2 size={14} /> Delete
+                </button>
+              )}
+            </div>
+          ) : (
+            <span className="muted">Artwork can be added after saving.</span>
+          )}
           <button className="button primary" disabled={!name.trim() || saving}>
             {saving ? 'Saving...' : 'Save playlist'}
           </button>
@@ -167,19 +231,16 @@ export function Playlists() {
               ) : (
                 <ListMusic size={45} />
               )}
-              <IconButton
-                label={`Change artwork for ${playlist.name}`}
-                onClick={() =>
-                  void run({
-                    type: 'choosePlaylistImage',
-                    playlistId: playlist.id,
-                  })
-                }
-              >
-                <ImagePlus size={19} />
-              </IconButton>
             </div>
-            <h3>{playlist.name}</h3>
+            <h3>
+              <button
+                type="button"
+                className="playlist-open"
+                onClick={() => setEditing(playlist)}
+              >
+                {playlist.name}
+              </button>
+            </h3>
             <p className="playlist-description muted">
               {playlist.description || 'No description'}
             </p>
@@ -187,41 +248,40 @@ export function Playlists() {
               <span className="muted">{playlist.tracks.length} songs</span>
               <SavedIndicator />
             </div>
-            <div className="playlist-actions">
-              <button
-                className="button secondary"
-                aria-label={`Add ${playlist.name} to queue`}
-                disabled={!playlist.tracks.length}
-                onClick={() =>
-                  void run({ type: 'appendPlaylist', playlistId: playlist.id })
-                }
-              >
-                <Plus size={14} /> Add to queue
-              </button>
-              <IconButton
-                label={`Edit ${playlist.name}`}
-                onClick={() => setEditing(playlist)}
-              >
-                <Pencil size={15} />
-              </IconButton>
-              <IconButton
-                label={`Delete ${playlist.name}`}
-                onClick={() => setDeleting(playlist)}
-              >
-                <Trash2 size={15} />
-              </IconButton>
-            </div>
+            <button
+              type="button"
+              className="button secondary playlist-queue"
+              aria-label={`Add ${playlist.name} to queue`}
+              disabled={!playlist.tracks.length}
+              onClick={() =>
+                void run({ type: 'appendPlaylist', playlistId: playlist.id })
+              }
+            >
+              <Plus size={14} /> Add to queue
+            </button>
           </article>
         ))}
       </div>
       {editing && (
         <PlaylistEditor
-          {...(editing === 'new' ? {} : { playlist: editing })}
+          {...(editing === 'new'
+            ? {}
+            : {
+                playlist: editing,
+                onDelete: () => {
+                  setDeleting(editing);
+                  setEditing(null);
+                },
+              })}
           onClose={() => setEditing(null)}
         />
       )}
       {deleting && (
-        <Modal title="Delete playlist?" onClose={() => setDeleting(null)}>
+        <Modal
+          title="Delete playlist?"
+          onClose={() => setDeleting(null)}
+          closeOnBackdrop
+        >
           <p>
             Delete “{deleting.name}”? Only its playlist JSON is removed. Your
             music files are untouched.

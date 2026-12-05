@@ -34,6 +34,7 @@ afterEach(async () => {
 });
 
 describe('local library', () => {
+  // Cold metadata parsing and repeated disk scans can exceed 5s on hosted Intel Macs.
   it('persists edited titles and artists across scans and reloads without changing audio or IDs', async () => {
     await makeMusic(library.root);
     await library.scan();
@@ -77,7 +78,7 @@ describe('local library', () => {
     await expect(
       reloaded.updateTrackDetails('missing', { title: 'Invalid', artist: '' }),
     ).rejects.toThrow('Song not found');
-  });
+  }, 15_000);
 
   it('keeps removed songs excluded across edits and reloads without changing audio or playlists', async () => {
     await makeMusic(library.root);

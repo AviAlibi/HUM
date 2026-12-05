@@ -439,6 +439,22 @@ export class Controller {
         await this.requireLibrary().deletePlaylist(command.playlistId);
         this.state.playlists = this.requireLibrary().playlists;
         return;
+      case 'addTrackToPlaylist': {
+        const library = this.requireLibrary();
+        const playlist = this.playlist(command.playlistId);
+        const track = library.tracks.find(
+          (item) => item.id === command.trackId,
+        );
+        if (!track) throw new Error('Song not found. Rescan the library.');
+        await library.savePlaylist({
+          id: playlist.id,
+          name: playlist.name,
+          description: playlist.description,
+          tracks: [...playlist.tracks, track.relativePath],
+        });
+        this.state.playlists = library.playlists;
+        return;
+      }
       case 'appendPlaylist': {
         const playlist = this.playlist(command.playlistId);
         const byPath = new Map(
