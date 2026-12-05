@@ -996,12 +996,15 @@ test.describe('macOS integration', () => {
         copy: menu.items.some((item) =>
           item.submenu?.items.some((child) => child.role === 'copy'),
         ),
+        close: menu.items.some((item) =>
+          item.submenu?.items.some((child) => child.role === 'close'),
+        ),
         quit: menu.items[0]?.submenu?.items.some(
           (item) => item.role === 'quit',
         ),
       };
     });
-    expect(menu).toEqual({ name: 'hum', copy: true, quit: true });
+    expect(menu).toEqual({ name: 'hum', copy: true, close: true, quit: true });
 
     const nativeWindow = await application.browserWindow(mainWindow);
     const controls = await nativeWindow.evaluate((window) =>

@@ -73,6 +73,8 @@ Remove-current, remove-next and clear-queue actions are available in Settings bu
 unbound by default. Click a shortcut field to record a combination, then save.
 Conflicting/unavailable bindings are reported and the previous bindings restored.
 To disable an action's shortcut, clear its field and save.
+macOS may reserve Cmd+Option+Space for Finder search; rebind Play / pause in
+Settings if that combination is unavailable.
 
 For Stream Deck, create a **System > Hotkey** action using a registered binding.
 No custom plugin is needed. Exclusive-fullscreen games, anti-cheat software and

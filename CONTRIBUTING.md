@@ -120,7 +120,7 @@ On macOS, build with `npm run package:mac` and set `HUM_EXECUTABLE` to the absol
 path to `release/mac-arm64/HUM.app/Contents/MacOS/HUM` (Apple Silicon) or
 `release/mac/HUM.app/Contents/MacOS/HUM` (Intel), then run `npx playwright test`.
 Windows overlay assertions are Windows-only; macOS checks cover traffic-light
-clearance, the application/Edit menu and reopening hidden/minimized windows
+clearance, the application/File/Edit menus and reopening hidden/minimized windows
 through Dock activation. Native tests still require a usable desktop session.
 
 To isolate a development session:

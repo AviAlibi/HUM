@@ -53,7 +53,7 @@ System reduced-motion preferences skip the animation.
 Windows uses a 51px native controls overlay above the renderer's 52px header
 divider. macOS uses traffic lights in the same header with left-side clearance;
 the trusted preload's read-only `platform` value selects this renderer layout.
-macOS also has an application/Edit/Window menu, a template menu-bar icon with
+macOS also has an application/File/Edit/Window menu, a template menu-bar icon with
 Retina artwork, and a Dock activation handler that restores the library window.
 Both platforms hide on close and save through the same before-quit handler.
 

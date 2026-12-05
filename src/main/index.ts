@@ -277,6 +277,7 @@ async function start(): Promise<void> {
             { role: 'quit', label: 'Quit hum' },
           ],
         },
+        { role: 'fileMenu' },
         { role: 'editMenu' },
         { role: 'windowMenu' },
       ]),
