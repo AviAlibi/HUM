@@ -30,10 +30,6 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('cancelArtwork') }),
   z.object({ type: z.literal('setAutomaticArtwork'), enabled: z.boolean() }),
   z.object({ type: z.literal('openArtworkSource'), imageId: z.uuid() }),
-  z.object({
-    type: z.literal('openOnlineSong'),
-    songId: z.number().int().positive(),
-  }),
   z.object({ type: z.literal('removeEntry'), entryId: z.uuid() }),
   z.object({
     type: z.literal('moveEntry'),

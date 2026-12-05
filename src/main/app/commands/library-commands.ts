@@ -1,7 +1,4 @@
-import {
-  artworkPage,
-  validateArtworkPage,
-} from '@main/features/artwork/deezer-urls';
+import { validateArtworkPage } from '@main/features/artwork/deezer-urls';
 import { openLibrary, rescanLibrary } from '../library-session';
 import type { CommandHandlers } from './command-handler';
 
@@ -12,7 +9,6 @@ type LibraryCommand =
   | 'findArtwork'
   | 'cancelArtwork'
   | 'setAutomaticArtwork'
-  | 'openOnlineSong'
   | 'openArtworkSource'
   | 'chooseEntityImage'
   | 'removeTrack'
@@ -52,10 +48,6 @@ export const libraryCommands: CommandHandlers<LibraryCommand> = {
     if (!command.enabled) app.artworkJobs.cancel();
     else if (app.library && !app.artworkJobs.running)
       app.artworkJobs.start(undefined, true);
-    return 'done';
-  },
-  async openOnlineSong(app, command) {
-    await app.ports.openExternal(artworkPage('track', command.songId));
     return 'done';
   },
   async openArtworkSource(app, command) {
