@@ -13,6 +13,7 @@ import { usePlayer } from '../state';
 import {
   EmptyState,
   Notices,
+  Modal,
   PlaybackControls,
   QueuePanel,
   SearchField,
@@ -30,6 +31,7 @@ export function Library() {
   );
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(100);
+  const [scanning, setScanning] = useState(false);
   const results = useMemo(
     () => searchTracks(state?.tracks ?? [], query),
     [state?.tracks, query],
@@ -46,15 +48,15 @@ export function Library() {
   );
   return (
     <div className="app-shell">
-      <aside className="sidebar">
+      <header className="app-titlebar drag-region">
         <div className="brand">
           <div className="brand-mark">
             <BrandMark size={35} strokeWidth={1.4} />
           </div>
-          <div>
-            <Wordmark />
-          </div>
+          <Wordmark />
         </div>
+      </header>
+      <aside className="sidebar">
         <nav aria-label="Main navigation">
           <button
             className={page === 'library' ? 'selected' : ''}
@@ -80,6 +82,25 @@ export function Library() {
             <Settings2 size={18} /> Settings
           </button>
         </nav>
+        <div className="sidebar-actions">
+          <button
+            className="button secondary"
+            disabled={!state.settings.libraryRoot || state.busy || scanning}
+            onClick={() => {
+              setScanning(true);
+              void run({ type: 'rescan' }).then(() => setScanning(false));
+            }}
+          >
+            <RefreshCw size={15} /> Rescan
+          </button>
+          <button
+            className="button primary"
+            disabled={!state.settings.libraryRoot || state.busy}
+            onClick={() => void run({ type: 'importMusic' })}
+          >
+            <Upload size={15} /> Import music
+          </button>
+        </div>
       </aside>
       <main className="main-content">
         <div className="page-content">
@@ -105,7 +126,7 @@ export function Library() {
               </button>
             </div>
           )}
-          {state.busy && (
+          {state.busy && !scanning && (
             <div className="scan-status" role="status">
               <LoaderCircle size={16} className="spin" /> Reading your music
               directory...
@@ -113,22 +134,6 @@ export function Library() {
           )}
           {page === 'library' && (
             <>
-              <div className="button-row library-toolbar">
-                <button
-                  className="button secondary"
-                  disabled={!state.settings.libraryRoot || state.busy}
-                  onClick={() => void run({ type: 'rescan' })}
-                >
-                  <RefreshCw size={15} /> Rescan
-                </button>
-                <button
-                  className="button primary"
-                  disabled={!state.settings.libraryRoot || state.busy}
-                  onClick={() => void run({ type: 'importMusic' })}
-                >
-                  <Upload size={15} /> Import music
-                </button>
-              </div>
               <div className="collection-search">
                 <SearchField
                   value={query}
@@ -191,6 +196,14 @@ export function Library() {
         </div>
         <PlaybackControls />
       </footer>
+      {scanning && (
+        <Modal title="Scanning music">
+          <div className="scan-progress" role="status">
+            <LoaderCircle size={24} className="spin" aria-hidden="true" />
+            <p>Reading music files and updating the library...</p>
+          </div>
+        </Modal>
+      )}
     </div>
   );
 }

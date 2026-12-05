@@ -39,14 +39,16 @@ especially AAC/M4A variations.
 - Search local songs by title, artist, album or filename.
 - Edit a song's displayed title and artist using its pencil button in the list.
 - Play/pause, seek, volume and skip.
-- Persistent queue with removal, reordering and manually prioritized suggestions.
+- Persistent queue with removal and reordering.
 - Create, edit and delete playlists; choose artwork and queue an entire playlist.
 - Movable, always-on-top widget with expandable queue controls.
 - Smooth native expand/collapse, respecting the system's reduced-motion setting.
 - An **Up next** flash during the last 12 seconds of playback.
 - Quick-search popup on the display containing your pointer: type, use arrow keys,
   press Enter to queue, Shift+Enter to play immediately, or Escape to dismiss.
-  Open it with the keybind, widget search icon or **Add song** in the queue.
+  Open it with the keybind, widget search icon or **Add song** in the expanded widget.
+- Native Windows window controls in the app header, without a second title bar.
+- Rescan progress dialog; Rescan and Import music live below the sidebar tabs.
 - Rebindable global shortcuts, system-tray controls and Stream Deck compatibility.
 - Restore the previous queue and playback position **paused** after restart.
 
@@ -59,7 +61,6 @@ Use **Quit** in the system tray to exit.
 | ------------------ | --------------- |
 | Play / pause       | Ctrl+Alt+Space  |
 | Skip               | Ctrl+Alt+Right  |
-| Reroll suggestion  | Ctrl+Alt+R      |
 | Show / hide widget | Ctrl+Alt+W      |
 | Quick search       | Ctrl+Alt+K      |
 
@@ -78,19 +79,24 @@ Press the quick-search shortcut again while the popup is focused to hide it.
 ### Queue rules
 
 - Appending does not interrupt playback or start it automatically.
-- Library and playlist additions go before an automatic suggestion.
-- Quick-search additions go to the very end, after all existing queued songs
-  and suggestions. Enter or clicking a result appends; Shift+Enter still plays now.
-- Reroll replaces only the suggestion, in place; it cannot overwrite a manual
-  choice or move quick-search additions forward.
-- Explicitly moving a suggestion makes it a manual choice.
-- Clear queue removes upcoming entries, not the current song.
+- Quick-search additions go to the very end, after all existing queued songs.
+  Enter or clicking a result appends; Shift+Enter still plays now.
+- Clear queue removes upcoming entries, not the current song. The trash buttons
+  in the main view and expanded widget require confirmation; Cancel/Escape leave
+  the queue untouched. An explicitly configured clear-queue global shortcut
+  retains its direct-action behavior.
 - Remove current skips forward. With no remaining entries, playback stops.
 - **Removing a queue entry or playlist never deletes a music file.**
 
-Suggestions are explicit random picks from the local pool, excluding the current
-song, manually queued songs and the previous suggestion. This is not yet a
-continuous recommendation engine.
+Reroll and random suggestion generation have been removed. Old settings can
+still be loaded: the retired reroll shortcut is ignored, while other bindings
+are preserved. Already queued songs from older versions remain playable in
+their saved order, including entries previously marked as suggestions.
+
+The widget toggle is beside **Up next** and the clear button in the main view.
+The integrated title bar keeps Windows' native minimize/maximize/close controls
+and Snap Layout support; the blank header area is draggable. Closing the main
+window still hides it to the tray rather than stopping playback.
 
 ## Development
 

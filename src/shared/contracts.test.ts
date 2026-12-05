@@ -1,7 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { commandSchema, searchTracks, type Track } from './contracts';
+import {
+  commandSchema,
+  searchTracks,
+  settingsSchema,
+  defaultShortcuts,
+  type Track,
+} from './contracts';
 
 describe('shared boundaries', () => {
+  it('reads legacy settings without restoring the retired reroll shortcut', () => {
+    const settings = settingsSchema.parse({
+      volume: 0.35,
+      shortcuts: {
+        ...defaultShortcuts,
+        openSearch: 'Control+Alt+J',
+        rerollNext: 'Control+Alt+R',
+      },
+    });
+    expect(settings.volume).toBe(0.35);
+    expect(settings.shortcuts).toEqual({
+      ...defaultShortcuts,
+      openSearch: 'Control+Alt+J',
+    });
+    expect(commandSchema.safeParse({ type: 'rerollNext' }).success).toBe(false);
+  });
   it('searches title, artist, album and relative filename using all query terms', () => {
     const tracks: Track[] = [
       {
