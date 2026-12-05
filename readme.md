@@ -23,8 +23,8 @@ overwrites the originals.
 ```text
 Your chosen directory\
   Music\                 Audio files; subfolders are supported
-  Playlists\             User-editable, versioned playlist JSON
-    artwork\             Copies of images selected in the app
+  Playlists\             Existing JSON playlists (one-time migration input)
+  Images\                Artwork, grouped by entity type and artist/album/song/playlist ID
   logs\
     HUM.log              Operational events and errors
     HUM.log.1            Previous log, rotated at approximately 2 MB
@@ -137,10 +137,10 @@ Song rows have no inline action buttons or row numbers. Click a row (or press
 Enter/Space while focused) to play it. Right-click or press Shift+F10 to open
 its menu; use the arrow keys to navigate and Escape to dismiss.
 
-**Edit song** changes the displayed title and artist without modifying audio
+**Edit song** changes the displayed title, artist and album without modifying audio
 tags. **Delete song** asks for confirmation, then removes the song from hum and
 all its queue occurrences. This persists across rescans and restarts, separately
-for each library. Audio files and playlist JSON are kept untouched; playlists
+for each library. Audio files and legacy playlist JSON are kept untouched; playlists
 referencing the removed song will report it as unavailable. Deleting the current
 song advances to the next remaining entry, preserving playing/paused intent.
 
@@ -349,7 +349,8 @@ packaging, signer mismatch, tampering, missing timestamps, cleanup and overwrite
 rejection. Those test keys are unrelated to the publisher certificate; PRs receive
 no publisher signing secrets. Ordinary development tests remain unchanged.
 
-Preferences and per-library queue snapshots live under Electron's user-data
+The catalog, playlists, preferences and per-library queue snapshots live in
+`hum.sqlite` under Electron's user-data
 directory, normally `%APPDATA%\local-music-player` in development and packaged
 builds, and `~/Library/Application Support/local-music-player` on macOS.
 Startup errors display the actual location.
@@ -359,11 +360,48 @@ precedence when both are set.
 Library changes retain separate queue snapshots. Logs go to the selected library;
 bootstrap logging goes to the user-data directory before a library is available.
 
-Song title/artist edits are stored atomically under `track-metadata` in the same
-user-data directory, using the existing per-library key scheme. They survive
-rescans and restarts, are separate for each selected library, and never rename
-audio files or rewrite embedded tags. Track IDs and playlist/queue references
-stay unchanged. A blank artist displays as `Unknown artist`.
+### SQLite, artwork and playback history
+
+SQLite is the source of truth, using Electron's built-in `node:sqlite` (no separate
+database server). Songs reference artists and albums by ID; `song_artists`
+supports multiple performers. Albums reference their artist. Images have their
+own IDs, hashes and relative paths under `Images/<entity>/<entity-id>/`.
+Songs, artists, albums, images, playlists and their ordered entries retain
+creation/update timestamps. Existing song and playlist IDs remain unchanged.
+A blank artist displays as `Unknown artist`.
+
+Existing settings, queue snapshots, display overrides/exclusions and playlist
+JSON are imported once. The original files are not deleted or updated, and later
+edits to them are not authoritative. Invalid legacy data is reported, not silently
+reset. Back up your profile and library before upgrading; quit hum before copying
+`hum.sqlite`, or use a SQLite-aware backup tool while it is running. Keep the
+library's `Music` and `Images` folders with that backup. Moving the selected root
+creates a separate library scope; there is no automatic root-relocation migration.
+
+**Edit song** can choose song, artist or album artwork. Artwork falls back from
+song to album to artist and appears in the player, widget and song list. Existing
+embedded covers are extracted during scanning without modifying audio. Explicit
+image choices are not overwritten on rescan.
+
+For an MP3, choose PNG/JPEG artwork and click **Write artwork to MP3**, then confirm.
+This replaces its front cover using a verified temporary file; other ID3 frames,
+other pictures and audio bytes are preserved. Ordinary ID3v2.3/v2.4 and untagged
+MP3s are supported; older/extended/unsynchronized tags are rejected without
+changing the original. WebP is supported for display, not MP3 embedding. If Windows
+reports that a file is in use, skip it or stop playback before retrying. Do not edit
+the audio externally while artwork is being written.
+
+`app_sessions` records each app run, including time spent hidden in the tray.
+`playback_logs` references the run, library, song and originating playlist/queue
+occurrence. A play begins on actual audio playback, not merely loading a song;
+pause/resume and audio-renderer reloads do not create duplicate plays.
+Listened seconds exclude pauses, buffering and seek jumps. Plays end with
+completion, skip, error, library change or shutdown. Unclosed runs/plays become
+`interrupted` on the next startup, using their last persisted checkpoint.
+Session heartbeats run every 30 seconds; playback checkpoints run approximately
+every 15 seconds while progress events arrive. A crash can lose that last interval.
+Deleting a playlist clears its live history reference but retains the recorded
+playlist name. Playback history is stored locally; no analytics are transmitted.
 
 See [architecture](docs/architecture.md), [playlist format](docs/playlists.md) and
 [contributing](CONTRIBUTING.md) for extension points, data contracts and workflow.
@@ -423,8 +461,7 @@ or queue migration is needed. Windows distributions use `HUM.exe` and
 - Rescan is explicit, not a filesystem watcher. Renaming a file changes its ID and
   requires updating playlists that reference its old relative path. Editing its
   displayed title in hum does not rename the file or change its ID.
-- Track artwork currently uses a title initial; playlist artwork supports PNG,
-  JPEG and WebP.
-- Library metadata is indexed in memory and rebuilt on scan; large scans may take
+- Artwork supports PNG, JPEG and WebP; MP3 embedding supports PNG/JPEG only.
+- The SQLite catalog is refreshed on explicit scans; large scans may take
   time. Search results are paged in the library and capped at 50 in quick search.
 - There is no auto-updater. Public signing/notarization requires publisher credentials.

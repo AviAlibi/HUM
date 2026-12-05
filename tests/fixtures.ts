@@ -29,3 +29,22 @@ export async function makeMusic(
   for (const name of names)
     await writeFile(join(root, 'Music', `${name}.wav`), silentWave(seconds));
 }
+
+export const tinyPng = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+export function silentMp3(): Buffer {
+  const data = Buffer.alloc(417 * 10);
+  for (let offset = 0; offset < data.length; offset += 417)
+    data.set([0xff, 0xfb, 0x90, 0x00], offset);
+  return data;
+}
+
+export function mp3AudioBytes(mp3: Buffer): Buffer {
+  const tagSize = mp3
+    .subarray(6, 10)
+    .reduce((size, byte) => size * 128 + byte, 0);
+  return mp3.subarray(10 + tagSize);
+}

@@ -1,10 +1,18 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { mkdtemp, rm, unlink } from 'node:fs/promises';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  mkdtemp,
+  rm,
+  unlink,
+  mkdir,
+  writeFile,
+  readFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { Controller, type DesktopPorts } from './controller';
-import type { AudioInstruction } from '../shared/contracts';
+import { settingsSchema, type AudioInstruction } from '../shared/contracts';
+import { AppDatabase } from './database';
 import { makeMusic } from '../../tests/fixtures';
 
 let temporary: string;
@@ -40,12 +48,212 @@ beforeEach(async () => {
   await controller.dispatch({ type: 'chooseRoot' });
 });
 afterEach(async () => {
+  await controller.shutdown();
+  vi.restoreAllMocks();
   await rm(temporary, { recursive: true, force: true });
 });
 
 const trackId = (index: number) => controller.state.tracks[index]!.id;
 
 describe('player commands and audio coordination', () => {
+  it('does not persist defaults when legacy preferences fail validation at startup', async () => {
+    const legacyData = join(temporary, 'invalid-preferences');
+    const failed = new Controller(legacyData, ports);
+    const path = join(legacyData, 'settings.json');
+    await writeFile(path, '{broken');
+    await expect(failed.initialize()).rejects.toThrow('settings.json');
+    await failed.shutdown();
+    const database = new AppDatabase(join(legacyData, 'hum.sqlite'));
+    try {
+      expect(database.read('settings', settingsSchema)).toBeNull();
+      expect(await readFile(path, 'utf8')).toBe('{broken');
+    } finally {
+      database.close();
+    }
+  });
+  it('records actual playlist plays once per occurrence and excludes paused time, seek distance and renderer reloads', async () => {
+    let elapsed = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => elapsed);
+    await controller.dispatch({
+      type: 'savePlaylist',
+      name: 'History',
+      description: '',
+      tracks: [
+        controller.state.tracks[0]!.relativePath,
+        controller.state.tracks[0]!.relativePath,
+        controller.state.tracks[1]!.relativePath,
+      ],
+    });
+    const playlistId = controller.state.playlists[0]!.id;
+    await controller.dispatch({ type: 'playPlaylist', playlistId });
+    const connection = controller.database.connection;
+    const logs = () =>
+      connection.prepare('SELECT * FROM playback_logs ORDER BY rowid').all();
+    expect(logs()).toHaveLength(0);
+    let playbackId = controller.state.playbackId;
+    await controller.audioEvent({ type: 'playing', playbackId });
+    await controller.audioEvent({ type: 'playing', playbackId });
+    elapsed = 5_000;
+    await controller.dispatch({ type: 'togglePlayback' });
+    elapsed = 25_000;
+    await controller.dispatch({ type: 'seek', position: 20 });
+    await controller.dispatch({ type: 'togglePlayback' });
+    await controller.audioEvent({ type: 'playing', playbackId });
+    elapsed = 28_000;
+    await controller.dispatch({ type: 'seek', position: 4 });
+    await controller.audioEvent({ type: 'ready' });
+    await controller.audioEvent({ type: 'playing', playbackId });
+    expect(logs()).toHaveLength(1);
+    playbackId = controller.state.playbackId;
+    await controller.audioEvent({ type: 'playing', playbackId });
+    elapsed = 30_000;
+    await controller.audioEvent({ type: 'ended', playbackId });
+    await controller.audioEvent({ type: 'ended', playbackId });
+    expect(logs()[0]).toMatchObject({
+      song_id: trackId(0),
+      playlist_id: playlistId,
+      playlist_name: 'History',
+      outcome: 'completed',
+      listened_seconds: 10,
+    });
+    await controller.audioEvent({
+      type: 'playing',
+      playbackId: controller.state.playbackId,
+    });
+    elapsed = 32_000;
+    await controller.dispatch({ type: 'skip' });
+    expect(logs()).toHaveLength(2);
+    expect(logs()[1]).toMatchObject({
+      song_id: trackId(0),
+      outcome: 'skipped',
+      listened_seconds: 2,
+    });
+    expect(logs()[0]!['queue_entry_id']).not.toBe(logs()[1]!['queue_entry_id']);
+    expect(logs()[0]!['app_session_id']).toBe(logs()[1]!['app_session_id']);
+    await controller.shutdown();
+    const reopened = new AppDatabase(join(temporary, 'data', 'hum.sqlite'));
+    try {
+      expect(
+        reopened.connection
+          .prepare('SELECT status,ended_at FROM app_sessions')
+          .get(),
+      ).toMatchObject({ status: 'closed', ended_at: expect.any(String) });
+      expect(
+        reopened.connection.prepare('PRAGMA foreign_key_check').all(),
+      ).toEqual([]);
+    } finally {
+      reopened.close();
+    }
+  });
+
+  it('links plays across library changes to the same running session without colliding song IDs', async () => {
+    await controller.dispatch({ type: 'playNow', trackId: trackId(0) });
+    await controller.audioEvent({
+      type: 'playing',
+      playbackId: controller.state.playbackId,
+    });
+    root = join(temporary, 'second-library');
+    await makeMusic(root);
+    await controller.dispatch({ type: 'chooseRoot' });
+    await controller.dispatch({ type: 'playNow', trackId: trackId(0) });
+    await controller.audioEvent({
+      type: 'playing',
+      playbackId: controller.state.playbackId,
+    });
+    const logs = controller.database.connection
+      .prepare('SELECT * FROM playback_logs ORDER BY rowid')
+      .all();
+    expect(logs).toHaveLength(2);
+    expect(logs[0]!['song_id']).toBe(logs[1]!['song_id']);
+    expect(logs[0]!['library_id']).not.toBe(logs[1]!['library_id']);
+    expect(logs[0]!['app_session_id']).toBe(logs[1]!['app_session_id']);
+    expect(logs[0]!['outcome']).toBe('library-changed');
+    expect(
+      controller.database.connection.prepare('PRAGMA foreign_key_check').all(),
+    ).toEqual([]);
+  });
+
+  it('does not count buffering time and retains historical playlist names after deletion', async () => {
+    let elapsed = 0;
+    vi.spyOn(performance, 'now').mockImplementation(() => elapsed);
+    await controller.dispatch({
+      type: 'savePlaylist',
+      name: 'Deleted playlist',
+      description: '',
+      tracks: [controller.state.tracks[0]!.relativePath],
+    });
+    const playlistId = controller.state.playlists[0]!.id;
+    await controller.dispatch({ type: 'playPlaylist', playlistId });
+    const playbackId = controller.state.playbackId;
+    await controller.audioEvent({ type: 'playing', playbackId });
+    elapsed = 3_000;
+    await controller.audioEvent({ type: 'waiting', playbackId });
+    elapsed = 20_000;
+    await controller.audioEvent({ type: 'playing', playbackId });
+    await controller.dispatch({ type: 'deletePlaylist', playlistId });
+    elapsed = 22_000;
+    await controller.audioEvent({
+      type: 'error',
+      playbackId,
+      message: 'Decoder stopped',
+    });
+    expect(
+      controller.database.connection
+        .prepare('SELECT * FROM playback_logs')
+        .get(),
+    ).toMatchObject({
+      playlist_id: null,
+      playlist_name: 'Deleted playlist',
+      outcome: 'error',
+      listened_seconds: 5,
+    });
+  });
+
+  it('migrates preferences and per-library queue JSON to SQLite, leaving originals unchanged and restoring paused', async () => {
+    const legacyData = join(temporary, 'legacy-data');
+    const restored = new Controller(legacyData, ports);
+    try {
+      const settings = settingsSchema.parse({
+        libraryRoot: root,
+        volume: 0.33,
+      });
+      const settingsPath = join(legacyData, 'settings.json');
+      const key = createHash('sha256').update(root).digest('hex');
+      await mkdir(join(legacyData, 'sessions'));
+      const queue = {
+        version: 1,
+        current: { id: randomUUID(), trackId: trackId(0), source: 'manual' },
+        upcoming: [{ id: randomUUID(), trackId: trackId(1), source: 'manual' }],
+        position: 7,
+        loopQueue: true,
+      };
+      const queuePath = join(legacyData, 'sessions', `${key}.json`);
+      await writeFile(settingsPath, JSON.stringify(settings));
+      await writeFile(queuePath, JSON.stringify(queue));
+      await restored.initialize();
+      expect(restored.state.settings.volume).toBe(0.33);
+      expect(restored.state.status).toBe('paused');
+      expect(restored.state.position).toBe(7);
+      expect(restored.queue.loopQueue).toBe(true);
+      expect(restored.queue.upcoming).toHaveLength(1);
+      expect(
+        restored.database.connection
+          .prepare('SELECT count(*) AS count FROM playback_logs')
+          .get()?.['count'],
+      ).toBe(0);
+      await restored.dispatch({ type: 'volume', volume: 0.55 });
+      expect(restored.database.read('settings', settingsSchema)?.volume).toBe(
+        0.55,
+      );
+      expect(JSON.parse(await readFile(settingsPath, 'utf8'))).toEqual(
+        settings,
+      );
+      expect(JSON.parse(await readFile(queuePath, 'utf8'))).toEqual(queue);
+    } finally {
+      await restored.shutdown();
+    }
+  });
+
   it('plays from a playlist song, loops the full playlist, and restores its playback context paused', async () => {
     await controller.dispatch({
       type: 'savePlaylist',
@@ -91,6 +299,7 @@ describe('player commands and audio coordination', () => {
     expect(restored.state.status).toBe('paused');
     expect(restored.snapshot().playlistPlayback?.playlistId).toBe(playlist.id);
     expect(restored.queue.loopQueue).toBe(true);
+    await restored.shutdown();
   });
 
   it('skips unavailable playlist songs but rejects an unavailable selected occurrence without changing playback', async () => {
@@ -180,6 +389,7 @@ describe('player commands and audio coordination', () => {
       await restored.dispatch({ type: 'removeTrack', trackId: b });
       expect(restored.queue.current).toBeNull();
       expect(restored.state.status).toBe('idle');
+      await restored.shutdown();
     },
   );
 
@@ -215,6 +425,7 @@ describe('player commands and audio coordination', () => {
     expect(controller.state.status).toBe('idle');
   });
 
+  // Repeated scans and durable SQLite writes can exceed 5s on hosted signing runners.
   it('keeps loop mode per library through rescans, switches and restart', async () => {
     await controller.dispatch({ type: 'setLoopQueue', enabled: true });
     await controller.dispatch({ type: 'rescan' });
@@ -233,7 +444,8 @@ describe('player commands and audio coordination', () => {
     await restored.initialize();
     expect(restored.snapshot().loopQueue).toBe(true);
     expect(restored.state.status).toBe('paused');
-  });
+    await restored.shutdown();
+  }, 15_000);
 
   it('adds songs to the current playlist without losing existing details or duplicates', async () => {
     const first = controller.state.tracks[0]!;
@@ -444,6 +656,7 @@ describe('player commands and audio coordination', () => {
       autoplay: false,
       position: 7,
     });
+    await restored.shutdown();
   });
 
   it('surfaces errors without poisoning subsequent commands', async () => {

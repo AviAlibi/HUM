@@ -30,7 +30,7 @@ import {
   X,
 } from 'lucide-react';
 import { usePlayer } from './state';
-import type { Track } from '../../shared/contracts';
+import { mediaUrl, type Track, type Command } from '../../shared/contracts';
 
 export function formatTime(seconds: number): string {
   if (!Number.isFinite(seconds)) return '0:00';
@@ -84,8 +84,12 @@ export function SongArt({
 }) {
   return (
     <div className={`song-art ${small ? 'small' : ''}`} aria-hidden="true">
-      {track?.title.slice(0, 1).toUpperCase() || (
-        <Music2 size={small ? 18 : 28} />
+      {track?.imageId ? (
+        <img src={mediaUrl('image', track.imageId)} alt="" />
+      ) : (
+        track?.title.slice(0, 1).toUpperCase() || (
+          <Music2 size={small ? 18 : 28} />
+        )
       )}
     </div>
   );
@@ -408,13 +412,28 @@ export function QueuePanel({ widget = false }: { widget?: boolean }) {
 }
 
 function TrackEditor({ track, onClose }: { track: Track; onClose(): void }) {
-  const { run, error, clearError } = usePlayer();
+  const { state, run, error, clearError } = usePlayer();
   const [title, setTitle] = useState(track.title);
   const [artist, setArtist] = useState(
     track.artist === 'Unknown artist' ? '' : track.artist,
   );
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
+  const [album, setAlbum] = useState(track.album);
+  const [confirmArtwork, setConfirmArtwork] = useState(false);
+  const liveTrack = state?.tracks.find((item) => item.id === track.id) ?? track;
+  const artistId = liveTrack.artistId;
+  const albumId = liveTrack.albumId;
+  const artworkAction = (command: Command): void => {
+    clearError();
+    setFailed(false);
+    setSaving(true);
+    void run(command).then((success) => {
+      setSaving(false);
+      setFailed(!success);
+      if (success) setConfirmArtwork(false);
+    });
+  };
   return (
     <Modal title="Edit song" onClose={onClose}>
       <form
@@ -428,6 +447,7 @@ function TrackEditor({ track, onClose }: { track: Track; onClose(): void }) {
             trackId: track.id,
             title,
             artist,
+            album,
           }).then((success) => {
             setSaving(false);
             if (success) onClose();
@@ -455,8 +475,114 @@ function TrackEditor({ track, onClose }: { track: Track; onClose(): void }) {
           />
         </label>
         <p className="hint">
-          Changes apply in hum. Audio files are not modified.
+          Details and image choices are saved in hum. Audio files change only
+          when you confirm writing MP3 artwork.
         </p>
+        <label className="field">
+          Album
+          <input
+            maxLength={200}
+            value={album}
+            onChange={(event) => setAlbum(event.target.value)}
+            placeholder="Album name"
+          />
+        </label>
+        <div className="song-artwork-editor">
+          <SongArt track={liveTrack} />
+          <div className="artwork-actions">
+            <button
+              type="button"
+              className="button secondary"
+              disabled={saving}
+              onClick={() =>
+                artworkAction({
+                  type: 'chooseEntityImage',
+                  entity: 'song',
+                  id: track.id,
+                })
+              }
+            >
+              Choose song artwork
+            </button>
+            {artistId && (
+              <button
+                type="button"
+                className="button secondary"
+                disabled={
+                  saving ||
+                  artist !==
+                    (track.artist === 'Unknown artist' ? '' : track.artist)
+                }
+                onClick={() =>
+                  artworkAction({
+                    type: 'chooseEntityImage',
+                    entity: 'artist',
+                    id: artistId,
+                  })
+                }
+              >
+                Choose artist artwork
+              </button>
+            )}
+            {albumId && (
+              <button
+                type="button"
+                className="button secondary"
+                disabled={saving || album !== track.album}
+                onClick={() =>
+                  artworkAction({
+                    type: 'chooseEntityImage',
+                    entity: 'album',
+                    id: albumId,
+                  })
+                }
+              >
+                Choose album artwork
+              </button>
+            )}
+          </div>
+        </div>
+        {/\.mp3$/i.test(track.relativePath) &&
+          (confirmArtwork ? (
+            <section aria-label="Confirm MP3 artwork">
+              <p className="hint">
+                Replace the original MP3's embedded cover with this artwork?
+                Other tags and audio are preserved.
+              </p>
+              <div className="artwork-actions">
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={saving}
+                  onClick={() => setConfirmArtwork(false)}
+                >
+                  Cancel writing
+                </button>
+                <button
+                  type="button"
+                  className="button primary"
+                  disabled={saving}
+                  onClick={() =>
+                    artworkAction({
+                      type: 'embedTrackArtwork',
+                      trackId: track.id,
+                    })
+                  }
+                >
+                  Confirm writing MP3 artwork
+                </button>
+              </div>
+            </section>
+          ) : (
+            <button
+              type="button"
+              className="button secondary"
+              disabled={saving || !liveTrack.imageId}
+              onClick={() => setConfirmArtwork(true)}
+            >
+              Write artwork to MP3
+            </button>
+          ))}
         {failed && (
           <p className="form-error" role="alert">
             {error || 'Could not save song details.'}

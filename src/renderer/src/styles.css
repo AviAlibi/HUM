@@ -504,6 +504,23 @@ nav button span {
   border-radius: 6px;
   font-size: 16px;
 }
+.song-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
+}
+.song-artwork-editor {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.artwork-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
 .track-copy {
   display: flex;
   flex-direction: column;

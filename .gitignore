@@ -9,6 +9,9 @@ cypress/screenshots/
 cypress/videos/
 cypress/downloads/
 *.log
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
 .env
 .env.*
 *.[pP][fF][xX]

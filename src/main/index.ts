@@ -245,7 +245,7 @@ async function start(): Promise<void> {
     },
     chooseImage: async () => {
       const result = await dialog.showOpenDialog({
-        title: 'Choose playlist artwork',
+        title: 'Choose artwork',
         properties: ['openFile'],
         filters: [
           { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'webp'] },
@@ -357,7 +357,9 @@ async function start(): Promise<void> {
             ? await library.trackPath(id)
             : kind === 'artwork'
               ? await library.artworkPath(id)
-              : null;
+              : kind === 'image'
+                ? await library.imagePath(id)
+                : null;
         if (!path) return new Response('Not found', { status: 404 });
         return await mediaResponse(path, request);
       } catch (error) {

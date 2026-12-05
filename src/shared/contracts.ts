@@ -64,12 +64,45 @@ export const trackSchema = z.object({
   artist: z.string(),
   album: z.string(),
   duration: z.number().nonnegative(),
+  artistId: z.string().optional(),
+  artistIds: z.array(z.string()).optional(),
+  albumId: z.string().nullable().optional(),
+  imageId: z.string().nullable().optional(),
+  createdAt: z.iso.datetime().optional(),
+  updatedAt: z.iso.datetime().optional(),
 });
 export type Track = z.infer<typeof trackSchema>;
 export const trackDetailsSchema = z.object({
   title: z.string().trim().min(1).max(200),
   artist: z.string().trim().max(200),
+  album: z.string().trim().max(200).optional(),
 });
+export const imageSchema = z.object({
+  id: z.uuid(),
+  relativePath: z.string(),
+  mimeType: z.string(),
+  sha256: z.string(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+export type ImageAsset = z.infer<typeof imageSchema>;
+export const artistSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  imageId: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+export type Artist = z.infer<typeof artistSchema>;
+export const albumSchema = z.object({
+  id: z.string(),
+  artistId: z.string(),
+  title: z.string(),
+  imageId: z.string().nullable(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+});
+export type Album = z.infer<typeof albumSchema>;
 export const trackMetadataSchema = z.object({
   version: z.literal(1),
   tracks: z.record(z.string().regex(/^[a-f0-9]{64}$/), trackDetailsSchema),
@@ -85,6 +118,7 @@ export const playlistSchema = z.object({
   image: z.string().nullable(),
   description: z.string().max(2000),
   tracks: z.array(z.string().min(1)).max(100_000),
+  imageId: z.string().nullable().optional(),
 });
 export type Playlist = z.infer<typeof playlistSchema>;
 export const queueEntrySchema = z.object({
@@ -119,6 +153,9 @@ export type PlaybackStatus =
 export interface AppState {
   loopQueue: boolean;
   playlistPlayback: PlaylistPlayback | null;
+  artists: Artist[];
+  albums: Album[];
+  images: ImageAsset[];
   settings: Settings;
   tracks: Track[];
   playlists: Playlist[];
@@ -151,6 +188,12 @@ export const commandSchema = z.discriminatedUnion('type', [
   }),
   z.object({ type: z.literal('playNow'), trackId: z.string() }),
   z.object({ type: z.literal('removeTrack'), trackId: z.string() }),
+  z.object({
+    type: z.literal('chooseEntityImage'),
+    entity: z.enum(['song', 'artist', 'album']),
+    id: z.string(),
+  }),
+  z.object({ type: z.literal('embedTrackArtwork'), trackId: z.string() }),
   z.object({ type: z.literal('removeEntry'), entryId: z.uuid() }),
   z.object({
     type: z.literal('moveEntry'),
@@ -215,6 +258,7 @@ export const audioEventSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('ended'), playbackId: z.number() }),
   z.object({ type: z.literal('playing'), playbackId: z.number() }),
   z.object({ type: z.literal('paused'), playbackId: z.number() }),
+  z.object({ type: z.literal('waiting'), playbackId: z.number() }),
   z.object({
     type: z.literal('error'),
     playbackId: z.number(),
@@ -242,7 +286,10 @@ export interface AudioApi {
   onInstruction(listener: (instruction: AudioInstruction) => void): () => void;
 }
 
-export function mediaUrl(kind: 'track' | 'artwork', id: string): string {
+export function mediaUrl(
+  kind: 'track' | 'artwork' | 'image',
+  id: string,
+): string {
   return `hum://media/${kind}/${encodeURIComponent(id)}`;
 }
 
