@@ -4,75 +4,50 @@ import {
   copyFile,
   mkdir,
   readdir,
+  readFile,
   realpath,
   stat,
-  unlink,
-  readFile,
-  open,
 } from 'node:fs/promises';
-import {
-  basename,
-  extname,
-  isAbsolute,
-  join,
-  relative,
-  resolve,
-  sep,
-} from 'node:path';
-import { createHash, randomUUID } from 'node:crypto';
-import { parseFile } from 'music-metadata';
+import { basename, extname, join } from 'node:path';
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
 import {
   playlistSchema,
   trackDetailsSchema,
   trackMetadataSchema,
   type Playlist,
   type Track,
-  type ImageAsset,
+  type TrackMetadata,
 } from '@shared/contracts';
-import { readJson } from '@main/infrastructure/storage/json-file';
 import { errorMessage } from '@shared/utils/error-message';
-import {
+import { readJson } from '@main/infrastructure/storage/json-file';
+import type {
   AppDatabase,
-  type ImageOwner,
-  type ScannedSong,
+  ImageOwner,
+  ScannedSong,
 } from '@main/infrastructure/database/app-database';
-import { z } from 'zod';
 import type { OnlineImage } from '@main/features/artwork/artwork-client';
+import {
+  containedPath,
+  imageExtensions,
+  musicExtensions,
+  portablePath,
+  verifiedPath,
+} from './library-paths';
+import { readSongFile, songId } from './read-song-file';
+import {
+  validateImageData,
+  writeImageFile,
+  type ImageProvenance,
+} from './image-files';
+import { readLegacyPlaylists, validatePlaylistPaths } from './legacy-playlists';
 
-export const musicExtensions = new Set([
-  '.mp3',
-  '.flac',
-  '.wav',
-  '.ogg',
-  '.opus',
-  '.m4a',
-  '.aac',
-  '.webm',
-]);
-const imageExtensions = new Set(['.png', '.jpg', '.jpeg', '.webp']);
-
-export function containedPath(root: string, child: string): string {
-  const result = resolve(root, child);
-  const rel = relative(root, result);
-  if (!rel || rel === '..' || rel.startsWith(`..${sep}`) || isAbsolute(rel)) {
-    throw new Error('Path must reference a file inside the library.');
-  }
-  return result;
-}
-
-export async function verifiedPath(
-  root: string,
-  child: string,
-): Promise<string> {
-  const path = containedPath(root, child);
-  const canonical = await realpath(path);
-  containedPath(await realpath(root), canonical);
-  return canonical;
-}
-
+/** The user's music folder: songs, playlists and artwork backed by the app database. */
 export class Library {
   tracks: Track[] = [];
   playlists: Playlist[] = [];
+  readonly libraryId: string;
+
   constructor(
     readonly root: string,
     private warn: (message: string) => void,
@@ -81,8 +56,6 @@ export class Library {
   ) {
     this.libraryId = database.library(root);
   }
-
-  readonly libraryId: string;
 
   get musicDirectory(): string {
     return join(this.root, 'Music');
@@ -99,87 +72,28 @@ export class Library {
     await access(this.root, constants.W_OK);
   }
 
+  /** Rescans the whole Music folder, or only `files` when songs were just added. */
   async scan(files?: string[], signal?: AbortSignal): Promise<void> {
     signal?.throwIfAborted();
-    let legacy = this.database.read(
-      `metadata:${this.libraryId}`,
-      trackMetadataSchema,
-    );
-    if (!legacy) {
-      legacy = (await readJson(this.metadataFile, trackMetadataSchema)) ?? {
-        version: 1,
-        tracks: {},
-        removedTrackIds: [],
-      };
-      this.database.write(`metadata:${this.libraryId}`, legacy);
-    }
-    const metadata = this.database.metadata(this.libraryId);
+    const metadata = await this.trackMetadata();
     const removed = new Set(metadata.removedTrackIds);
     const songs: ScannedSong[] = [];
     const covers = new Map<string, Buffer>();
     const scanFile = async (
       path: string,
-      relativePath = relative(this.musicDirectory, path).split(sep).join('/'),
+      relativePath = portablePath(this.musicDirectory, path),
     ): Promise<void> => {
       signal?.throwIfAborted();
-      const id = createHash('sha256').update(relativePath).digest('hex');
-      if (removed.has(id)) return;
-      let title = basename(path, extname(path));
-      let artist = 'Unknown artist';
-      let album = '';
-      let duration = 0;
-      let artists: string[] = [];
-      let albumArtist = '';
-      try {
-        const metadata = await parseFile(path, {
-          duration: true,
-          skipCovers: false,
-        });
-        title = metadata.common.title || title;
-        artist = metadata.common.artist || artist;
-        album = metadata.common.album || '';
-        duration = metadata.format.duration ?? 0;
-        artists = metadata.common.artists ?? [artist];
-        albumArtist = metadata.common.albumartist || artist;
-        const cover = metadata.common.picture?.[0];
-        if (cover) covers.set(id, Buffer.from(cover.data));
-      } catch (error) {
-        signal?.throwIfAborted();
-        this.warn(
-          `Could not read metadata for ${relativePath}: ${errorMessage(error)}`,
-        );
-      }
-      const details = metadata.tracks[id];
-      const performers = [
-        ...new Set(artists.map((name) => name.trim()).filter(Boolean)),
-      ];
-      songs.push({
-        id,
+      if (removed.has(songId(relativePath))) return;
+      const { song, cover } = await readSongFile(
+        path,
         relativePath,
-        title: details?.title ?? title,
-        artists: details
-          ? [details.artist || 'Unknown artist']
-          : performers.length
-            ? performers
-            : [artist],
-        album: details?.album ?? album,
-        albumArtist:
-          details?.album !== undefined
-            ? details.artist || 'Unknown artist'
-            : albumArtist || artist,
-        duration,
-      });
-    };
-    const walk = async (directory: string): Promise<void> => {
-      for (const entry of await readdir(directory, { withFileTypes: true })) {
-        const path = join(directory, entry.name);
-        if (entry.isDirectory()) await walk(path);
-        if (
-          entry.isFile() &&
-          musicExtensions.has(extname(entry.name).toLowerCase())
-        )
-          await scanFile(path);
-      }
+        metadata,
+        this.warn,
+        signal,
+      );
+      songs.push(song);
+      if (cover) covers.set(song.id, cover);
     };
     if (files) {
       const root = await realpath(this.musicDirectory);
@@ -188,15 +102,48 @@ export class Library {
         containedPath(root, canonical);
         if (!musicExtensions.has(extname(canonical).toLowerCase()))
           throw new Error('Unsupported downloaded audio format.');
-        await scanFile(
-          canonical,
-          relative(root, canonical).split(sep).join('/'),
-        );
+        await scanFile(canonical, portablePath(root, canonical));
       }
-    } else await walk(this.musicDirectory);
+    } else await this.walkMusic(this.musicDirectory, scanFile);
     signal?.throwIfAborted();
     this.database.scanSongs(this.libraryId, songs, metadata, !files);
     this.refreshTracks();
+    await this.importEmbeddedCovers(covers, signal);
+    this.refreshTracks();
+    if (!files) await this.readPlaylists();
+  }
+
+  private async trackMetadata(): Promise<TrackMetadata> {
+    const key = `metadata:${this.libraryId}`;
+    if (!this.database.read(key, trackMetadataSchema)) {
+      const legacy = (await readJson(
+        this.metadataFile,
+        trackMetadataSchema,
+      )) ?? { version: 1, tracks: {}, removedTrackIds: [] };
+      this.database.write(key, legacy);
+    }
+    return this.database.metadata(this.libraryId);
+  }
+
+  private async walkMusic(
+    directory: string,
+    visit: (path: string) => Promise<void>,
+  ): Promise<void> {
+    for (const entry of await readdir(directory, { withFileTypes: true })) {
+      const path = join(directory, entry.name);
+      if (entry.isDirectory()) await this.walkMusic(path, visit);
+      if (
+        entry.isFile() &&
+        musicExtensions.has(extname(entry.name).toLowerCase())
+      )
+        await visit(path);
+    }
+  }
+
+  private async importEmbeddedCovers(
+    covers: Map<string, Buffer>,
+    signal?: AbortSignal,
+  ): Promise<void> {
     for (const track of this.tracks) {
       signal?.throwIfAborted();
       const cover = covers.get(track.id);
@@ -212,8 +159,6 @@ export class Library {
         );
       }
     }
-    this.refreshTracks();
-    if (!files) await this.readPlaylists();
   }
 
   private refreshTracks(): void {
@@ -266,46 +211,18 @@ export class Library {
     this.tracks = this.tracks.filter((track) => track.id !== trackId);
   }
 
-  private validatePlaylist(playlist: Playlist): void {
-    for (const path of playlist.tracks)
-      containedPath(this.musicDirectory, path);
-    if (playlist.image) {
-      containedPath(this.root, playlist.image);
-      if (!imageExtensions.has(extname(playlist.image).toLowerCase())) {
-        throw new Error('Playlist images must be PNG, JPEG or WebP.');
-      }
-    }
-  }
-
+  /** Loads playlists, migrating legacy JSON playlist files into SQLite once. */
   async readPlaylists(): Promise<void> {
-    if (
-      this.database.read(`playlists-migrated:${this.libraryId}`, z.boolean())
-    ) {
+    const migratedKey = `playlists-migrated:${this.libraryId}`;
+    if (this.database.read(migratedKey, z.boolean())) {
       this.playlists = this.database.playlists(this.libraryId);
       return;
     }
-    const playlists: Playlist[] = [];
-    const files = new Map<string, string>();
-    for (const entry of await readdir(join(this.root, 'Playlists'), {
-      withFileTypes: true,
-    })) {
-      if (!entry.isFile() || extname(entry.name).toLowerCase() !== '.json')
-        continue;
-      const file = join(this.root, 'Playlists', entry.name);
-      try {
-        const playlist = await readJson(file, playlistSchema);
-        if (!playlist) continue;
-        this.validatePlaylist(playlist);
-        if (files.has(playlist.id))
-          throw new Error(`Duplicate playlist ID ${playlist.id}`);
-        files.set(playlist.id, file);
-        playlists.push(playlist);
-      } catch (error) {
-        this.warn(
-          `Playlist ${entry.name} was not loaded: ${errorMessage(error)}`,
-        );
-      }
-    }
+    const playlists = await readLegacyPlaylists(
+      this.root,
+      this.musicDirectory,
+      this.warn,
+    );
     this.database.importPlaylists(this.libraryId, playlists);
     for (const playlist of playlists) {
       if (!playlist.image) continue;
@@ -322,7 +239,7 @@ export class Library {
         );
       }
     }
-    this.database.write(`playlists-migrated:${this.libraryId}`, true);
+    this.database.write(migratedKey, true);
     this.playlists = this.database.playlists(this.libraryId);
   }
 
@@ -348,7 +265,7 @@ export class Library {
       updatedAt: now,
       tracks: input.tracks,
     });
-    this.validatePlaylist(playlist);
+    validatePlaylistPaths(this.root, this.musicDirectory, playlist);
     this.database.savePlaylist(this.libraryId, playlist);
     this.playlists = this.database.playlists(this.libraryId);
   }
@@ -373,58 +290,27 @@ export class Library {
     ownerId: string,
     data: Buffer,
     ownerUpdatedAt?: string,
-    provenance?: Omit<OnlineImage, 'data'>,
+    provenance?: ImageProvenance,
   ): Promise<void> {
-    if (data.length > 20 * 1024 * 1024)
-      throw new Error('Artwork must be smaller than 20 MB.');
-    const mime = data
-      .subarray(0, 8)
-      .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
-      ? 'image/png'
-      : data[0] === 255 && data[1] === 216 && data[2] === 255
-        ? 'image/jpeg'
-        : data.toString('ascii', 0, 4) === 'RIFF' &&
-            data.toString('ascii', 8, 12) === 'WEBP'
-          ? 'image/webp'
-          : null;
-    if (!mime)
-      throw new Error('Artwork must contain a valid PNG, JPEG or WebP image.');
+    const mime = validateImageData(data);
+    // Throws before anything is written when the owner does not exist.
     this.database.imageFor(this.libraryId, owner, ownerId);
-    const id = randomUUID(),
-      date = new Date().toISOString();
-    const directory = `Images/${owner}/${ownerId}`;
-    await mkdir(containedPath(this.root, directory), { recursive: true });
-    await verifiedPath(this.root, directory);
-    const relativePath = `${directory}/${id}${mime === 'image/png' ? '.png' : mime === 'image/jpeg' ? '.jpg' : '.webp'}`;
-    const path = containedPath(this.root, relativePath);
-    const file = await open(path, 'wx');
-    const image: ImageAsset = {
-      id,
-      relativePath,
-      mimeType: mime,
-      sha256: createHash('sha256').update(data).digest('hex'),
-      createdAt: date,
-      updatedAt: date,
-      ...provenance,
-    };
-    try {
-      try {
-        await file.writeFile(data);
-        await file.sync();
-      } finally {
-        await file.close();
-      }
-      this.database.attachImage(
-        this.libraryId,
-        owner,
-        ownerId,
-        image,
-        ownerUpdatedAt,
-      );
-    } catch (error) {
-      await unlink(path);
-      throw error;
-    }
+    await writeImageFile(
+      this.root,
+      owner,
+      ownerId,
+      data,
+      mime,
+      (image) =>
+        this.database.attachImage(
+          this.libraryId,
+          owner,
+          ownerId,
+          image,
+          ownerUpdatedAt,
+        ),
+      provenance,
+    );
   }
 
   async setEntityImage(

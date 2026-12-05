@@ -11,7 +11,8 @@ import {
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
-import { Library, containedPath, verifiedPath } from './library';
+import { Library } from './library';
+import { containedPath, verifiedPath } from './library-paths';
 import {
   makeMusic,
   silentWave,
