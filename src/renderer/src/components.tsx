@@ -486,7 +486,7 @@ function TrackMenu({
   x: number;
   y: number;
   onClose(restoreFocus?: boolean): void;
-  onSelect(action: 'append' | 'edit' | 'delete'): void;
+  onSelect(action: 'append' | 'playlist' | 'edit' | 'delete'): void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -553,17 +553,86 @@ function TrackMenu({
         }
       }}
     >
-      <button role="menuitem" onClick={() => onSelect('append')}>
+      <button
+        role="menuitem"
+        className="menu-append"
+        onClick={() => onSelect('append')}
+      >
         <Plus size={16} /> Add to queue
       </button>
-      <button role="menuitem" onClick={() => onSelect('edit')}>
+      <button
+        role="menuitem"
+        className="menu-edit"
+        onClick={() => onSelect('edit')}
+      >
         <Pencil size={16} /> Edit song
       </button>
-      <button role="menuitem" onClick={() => onSelect('delete')}>
+      <button role="menuitem" onClick={() => onSelect('playlist')}>
+        <ListMusic size={16} /> Add to playlist
+      </button>
+      <button
+        role="menuitem"
+        className="menu-delete"
+        onClick={() => onSelect('delete')}
+      >
         <Trash2 size={16} /> Delete song
       </button>
     </div>,
     document.body,
+  );
+}
+
+function PlaylistSelector({
+  track,
+  onClose,
+}: {
+  track: Track;
+  onClose(): void;
+}) {
+  const { state, run, error, clearError } = usePlayer();
+  const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return (
+    <Modal
+      title={`Add ${track.title} to playlist`}
+      {...(saving ? {} : { onClose, closeOnBackdrop: true })}
+    >
+      {state?.playlists.length ? (
+        <div className="playlist-selector">
+          {state.playlists.map((playlist) => (
+            <button
+              type="button"
+              className="playlist-selector-item"
+              key={playlist.id}
+              disabled={saving}
+              onClick={() => {
+                clearError();
+                setFailed(false);
+                setSaving(true);
+                void run({
+                  type: 'addTrackToPlaylist',
+                  playlistId: playlist.id,
+                  trackId: track.id,
+                }).then((success) => {
+                  setSaving(false);
+                  if (success) onClose();
+                  else setFailed(true);
+                });
+              }}
+            >
+              <ListMusic size={16} /> {playlist.name}
+            </button>
+          ))}
+        </div>
+      ) : (
+        <p>No playlists yet. Create one from the Playlists page.</p>
+      )}
+      {failed && (
+        <p className="form-error" role="alert">
+          {error || 'Could not add song to playlist.'}
+        </p>
+      )}
+    </Modal>
   );
 }
 
@@ -618,6 +687,7 @@ export function TrackList({ tracks }: { tracks: Track[] }) {
   const { state, run } = usePlayer();
   const [editing, setEditing] = useState<Track | null>(null);
   const [removing, setRemoving] = useState<Track | null>(null);
+  const [addingToPlaylist, setAddingToPlaylist] = useState<Track | null>(null);
   const [menu, setMenu] = useState<{
     track: Track;
     x: number;
@@ -711,6 +781,12 @@ export function TrackList({ tracks }: { tracks: Track[] }) {
       {removing && (
         <TrackRemoval track={removing} onClose={() => setRemoving(null)} />
       )}
+      {addingToPlaylist && (
+        <PlaylistSelector
+          track={addingToPlaylist}
+          onClose={() => setAddingToPlaylist(null)}
+        />
+      )}
       {menu && (
         <TrackMenu
           {...menu}
@@ -724,6 +800,7 @@ export function TrackList({ tracks }: { tracks: Track[] }) {
                 placement: 'end',
               });
             else if (action === 'edit') setEditing(menu.track);
+            else if (action === 'playlist') setAddingToPlaylist(menu.track);
             else setRemoving(menu.track);
           }}
         />
@@ -766,13 +843,26 @@ export function Modal({
   title,
   children,
   onClose,
+  closeOnBackdrop = false,
 }: {
   title: string;
   children: ReactNode;
   onClose?: () => void;
+  closeOnBackdrop?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const backdropPressed = useRef(false);
   const titleId = useId();
+  const isBackdrop = (event: React.MouseEvent<HTMLDialogElement>) => {
+    if (event.target !== event.currentTarget) return false;
+    const bounds = event.currentTarget.getBoundingClientRect();
+    return (
+      event.clientX < bounds.left ||
+      event.clientX > bounds.right ||
+      event.clientY < bounds.top ||
+      event.clientY > bounds.bottom
+    );
+  };
   useEffect(() => {
     const element = ref.current;
     element?.showModal();
@@ -785,6 +875,14 @@ export function Modal({
       ref={ref}
       className="modal"
       aria-labelledby={titleId}
+      onPointerDown={(event) => {
+        backdropPressed.current = closeOnBackdrop && isBackdrop(event);
+      }}
+      onClick={(event) => {
+        if (closeOnBackdrop && backdropPressed.current && isBackdrop(event))
+          onClose?.();
+        backdropPressed.current = false;
+      }}
       onCancel={(event) => {
         event.preventDefault();
         onClose?.();
