@@ -19,7 +19,7 @@ export class Logger {
   write(level: 'info' | 'error', message: string): void {
     try {
       mkdirSync(this.directory, { recursive: true });
-      const file = join(this.directory, 'cadence.log');
+      const file = join(this.directory, 'HUM.log');
       if (existsSync(file) && statSync(file).size > 2 * 1024 * 1024) {
         const previous = `${file}.1`;
         rmSync(previous, { force: true });

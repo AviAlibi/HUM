@@ -19,7 +19,7 @@ let library: Library;
 let warnings: string[];
 let metadataFile: string;
 beforeEach(async () => {
-  temporary = await mkdtemp(join(tmpdir(), 'cadence-unit-'));
+  temporary = await mkdtemp(join(tmpdir(), 'HUM-unit-'));
   warnings = [];
   metadataFile = join(temporary, 'track-metadata.json');
   library = new Library(
