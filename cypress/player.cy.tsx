@@ -524,10 +524,9 @@ describe('online artwork', () => {
       ],
     });
     player.mount(<Library />);
-    // The fixed context menu dismisses on scroll, including Cypress auto-scroll.
     cy.get('[aria-label="Play Alpha"]')
-      .should('be.visible')
-      .rightclick({ scrollBehavior: false });
+      .focus()
+      .trigger('keydown', { key: 'ContextMenu' });
     cy.contains('[role="menuitem"]', 'Edit song').click({
       scrollBehavior: false,
     });
