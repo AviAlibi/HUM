@@ -11,11 +11,8 @@ import {
   Shuffle,
   Trash2,
 } from 'lucide-react';
-import {
-  mediaUrl,
-  searchTracks,
-  type Playlist,
-} from '../../../shared/contracts';
+import { searchTracks } from './library/search-tracks';
+import { mediaUrl, type Playlist } from '../../../shared/contracts';
 import { usePlayer } from '../state';
 import { EmptyState, formatTime, Modal, SearchField } from '../components';
 

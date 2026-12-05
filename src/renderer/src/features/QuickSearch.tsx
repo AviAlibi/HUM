@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { CornerDownLeft, Music2, Plus, X } from 'lucide-react';
-import { searchTracks } from '../../../shared/contracts';
+import { searchTracks } from './library/search-tracks';
 import { usePlayer } from '../state';
 import { handleSongSearch } from '../song-search';
 import { EmptyState, IconButton, SearchField } from '../components';

@@ -1,5 +1,6 @@
 import { defineConfig } from 'cypress';
 import react from '@vitejs/plugin-react';
+import { aliases } from './aliases.config';
 
 export default defineConfig({
   allowCypressEnv: false,
@@ -16,6 +17,7 @@ export default defineConfig({
       viteConfig: {
         configFile: false,
         plugins: [react()],
+        resolve: { alias: aliases.renderer },
       },
     },
   },

@@ -15,8 +15,8 @@ import {
 } from 'electron';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Controller } from './controller';
-import { ShortcutManager } from './shortcuts';
+import { Controller } from '@main/app/controller';
+import { ShortcutManager } from '@main/features/shortcuts/shortcut-manager';
 import {
   audioEventSchema,
   commandSchema,
@@ -25,12 +25,12 @@ import {
   type OnlineSongSearchResult,
   type MetadataSuggestionResult,
   type AppState,
-} from '../shared/contracts';
-import { errorMessage } from './storage';
-import { mediaResponse } from './media';
-import { resizeWindow } from './window-resize';
-import { captureForeground } from './foreground';
-import { SearchFocus } from './search-focus';
+} from '@shared/contracts';
+import { errorMessage } from '@shared/utils/error-message';
+import { mediaResponse } from '@main/protocol/media-response';
+import { resizeWindow } from '@main/windows/window-resize';
+import { captureForeground } from '@main/windows/foreground';
+import { SearchFocus } from '@main/windows/search-focus';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const isMac = process.platform === 'darwin';
