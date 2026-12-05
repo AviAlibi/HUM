@@ -80,10 +80,10 @@ export function Settings() {
         <div className="settings-card">
           <h2>Online artwork</h2>
           <p className="muted">
-            Deezer can find artist photos and song/album covers. Lookups send
-            song titles and artist names to Deezer, never audio or local paths.
-            Images are cached in your library; custom artwork and audio files
-            are not changed.
+            Deezer can find song covers and suggest song details. Suggestions
+            send the field you are typing; cover lookups send saved titles and
+            artist names. Audio and local paths are never uploaded. Automatic
+            artwork lookup preserves custom covers.
           </p>
           <label className="artwork-preference">
             <input

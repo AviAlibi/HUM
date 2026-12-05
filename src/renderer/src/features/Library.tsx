@@ -12,7 +12,6 @@ import { searchTracks } from '../../../shared/contracts';
 import { usePlayer } from '../state';
 import {
   EmptyState,
-  Notices,
   Modal,
   PlaybackControls,
   QueuePanel,
@@ -39,7 +38,6 @@ export function Library() {
   if (!state)
     return (
       <div className="loading">
-        <Notices />
         <LoaderCircle className="spin" /> Opening hum...
       </div>
     );
@@ -106,7 +104,6 @@ export function Library() {
       </aside>
       <main className="main-content">
         <div className="page-content">
-          <Notices />
           {!state.settings.libraryRoot && (
             <div className="welcome-banner">
               <div className="welcome-icon">
@@ -126,12 +123,6 @@ export function Library() {
               >
                 Choose directory
               </button>
-            </div>
-          )}
-          {state.busy && !scanning && (
-            <div className="scan-status" role="status">
-              <LoaderCircle size={16} className="spin" /> Reading your music
-              directory...
             </div>
           )}
           {page === 'library' && (

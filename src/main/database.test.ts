@@ -16,6 +16,44 @@ afterEach(async () => {
   await rm(directory, { recursive: true, force: true });
 });
 describe('SQLite persistence', () => {
+  it('keeps artist photos out of song artwork while preserving existing album covers', () => {
+    const libraryId = database.library(join(directory, 'library'));
+    database.scanSongs(
+      libraryId,
+      [
+        {
+          id: 'song',
+          relativePath: 'Song.mp3',
+          title: 'Song',
+          artists: ['Artist'],
+          album: 'Album',
+          albumArtist: 'Artist',
+          duration: 100,
+        },
+      ],
+      null,
+    );
+    const song = database.tracks(libraryId)[0]!;
+    const date = new Date().toISOString();
+    const photo = {
+      id: randomUUID(),
+      relativePath: 'Images/artist/photo.png',
+      mimeType: 'image/png',
+      sha256: 'photo',
+      createdAt: date,
+      updatedAt: date,
+    };
+    database.attachImage(libraryId, 'artist', song.artistId!, photo);
+    expect(database.tracks(libraryId)[0]!.imageId).toBeNull();
+    const cover = {
+      ...photo,
+      id: randomUUID(),
+      relativePath: 'Images/album/cover.png',
+    };
+    database.attachImage(libraryId, 'album', song.albumId!, cover);
+    expect(database.tracks(libraryId)[0]!.imageId).toBe(cover.id);
+    expect(database.image(libraryId, photo.id)).toMatchObject(photo);
+  });
   it('migrates version-1 image storage without losing artwork IDs, timestamps or references', () => {
     const libraryId = database.library(join(directory, 'library'));
     database.scanSongs(

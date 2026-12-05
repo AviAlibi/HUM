@@ -284,7 +284,7 @@ export class AppDatabase {
     return this.connection
       .prepare(
         `SELECT s.*,a.title AS album,
-      COALESCE(s.image_id,a.image_id,(SELECT ar.image_id FROM song_artists sa JOIN artists ar ON ar.id=sa.artist_id WHERE sa.library_id=s.library_id AND sa.song_id=s.id ORDER BY sa.position LIMIT 1)) AS effective_image
+      COALESCE(s.image_id,a.image_id) AS effective_image
       FROM songs s LEFT JOIN albums a ON a.id=s.album_id WHERE s.library_id=? AND s.available=1
       AND NOT EXISTS(SELECT 1 FROM song_exclusions x WHERE x.library_id=s.library_id AND x.song_id=s.id) ORDER BY s.title COLLATE NOCASE`,
       )

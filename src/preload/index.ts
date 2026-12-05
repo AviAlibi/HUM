@@ -34,6 +34,8 @@ if (role === 'audio') {
     platform: process.platform,
     getState: () => ipcRenderer.invoke('app:state'),
     execute: (command) => ipcRenderer.invoke('app:command', command),
+    suggestMetadata: (query) =>
+      ipcRenderer.invoke('app:metadata-suggestions', query),
     onState: (listener) => {
       const handler = (
         _event: Electron.IpcRendererEvent,

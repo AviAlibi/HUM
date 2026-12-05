@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { CornerDownLeft, Music2, Plus, X } from 'lucide-react';
 import { searchTracks } from '../../../shared/contracts';
 import { usePlayer } from '../state';
-import { EmptyState, IconButton, Notices, SearchField } from '../components';
+import { EmptyState, IconButton, SearchField } from '../components';
 import { BrandMark } from '../Brand';
 
 export function QuickSearch() {
@@ -88,7 +88,6 @@ export function QuickSearch() {
         inputRef={input}
         placeholder="What do you want to hear?"
       />
-      <Notices compact />
       <div className="quick-results" role="listbox" aria-label="Search results">
         {results.map((track, index) => (
           <button

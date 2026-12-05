@@ -7,18 +7,34 @@ import {
   type ReactNode,
 } from 'react';
 import type { AppState, Command } from '../../shared/contracts';
+import { Toasts } from './Toasts';
 
 interface PlayerContext {
   state: AppState | null;
   run(command: Command): Promise<boolean>;
-  error: string | null;
-  clearError(): void;
+  reportError(failure: unknown): void;
 }
 const Context = createContext<PlayerContext | null>(null);
 
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const [failures, setFailures] = useState<AppState['notices']>([]);
+  const report = useCallback((failure: unknown) => {
+    const message = (
+      failure instanceof Error ? failure.message : String(failure)
+    ).replace(
+      /^Error invoking remote method 'app:(command|state|metadata-suggestions)':\s*(Error:\s*)?/,
+      '',
+    );
+    setFailures((previous) => [
+      ...previous,
+      {
+        id: `local:${crypto.randomUUID()}`,
+        message,
+        level: 'error',
+      },
+    ]);
+  }, []);
   useEffect(() => {
     let active = true;
     let receivedUpdate = false;
@@ -40,28 +56,66 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
         if (active && !receivedUpdate) setState(next);
       })
       .catch((failure: unknown) => {
-        if (active) setError(String(failure));
+        if (active) report(failure);
       });
     return () => {
       active = false;
       unsubscribe();
       unsubscribeProgress();
     };
-  }, []);
-  const run = useCallback(async (command: Command): Promise<boolean> => {
-    try {
-      await window.desktop.execute(command);
-      return true;
-    } catch (failure) {
-      setError(failure instanceof Error ? failure.message : String(failure));
-      return false;
-    }
-  }, []);
+  }, [report]);
+  useEffect(() => {
+    setFailures((previous) => {
+      const next = previous.filter(
+        (failure) =>
+          !state?.notices.some(
+            (notice) =>
+              notice.level === 'error' && notice.message === failure.message,
+          ),
+      );
+      return next.length === previous.length ? previous : next;
+    });
+  }, [state?.notices, failures]);
+  const run = useCallback(
+    async (command: Command): Promise<boolean> => {
+      try {
+        await window.desktop.execute(command);
+        return true;
+      } catch (failure) {
+        report(failure);
+        return false;
+      }
+    },
+    [report],
+  );
+  const dismiss = useCallback(
+    (id: string) => {
+      if (id.startsWith('local:'))
+        setFailures((previous) =>
+          previous.filter((notice) => notice.id !== id),
+        );
+      else void run({ type: 'dismissNotice', id });
+    },
+    [run],
+  );
+  const notices = [
+    ...(state?.notices ?? []),
+    ...failures.filter(
+      (failure) =>
+        !state?.notices.some(
+          (notice) =>
+            notice.level === 'error' && notice.message === failure.message,
+        ),
+    ),
+  ];
   return (
-    <Context.Provider
-      value={{ state, run, error, clearError: () => setError(null) }}
-    >
+    <Context.Provider value={{ state, run, reportError: report }}>
       {children}
+      <Toasts
+        notices={notices}
+        busy={state?.busy ?? false}
+        onDismiss={dismiss}
+      />
     </Context.Provider>
   );
 }
