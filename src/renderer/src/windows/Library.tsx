@@ -1,4 +1,3 @@
-import { useMemo, useState } from 'react';
 import {
   FolderOpen,
   Library as LibraryIcon,
@@ -8,28 +7,24 @@ import {
   Settings2,
   Upload,
 } from 'lucide-react';
-import type { OnlineSong } from '../../../shared/contracts';
-import { searchTracks } from './library/search-tracks';
+import { useMemo, useState } from 'react';
+import { searchTracks, SongArt, TrackList } from '@renderer/features/library';
 import {
-  OnlineSongRow,
-  OnlineSearchStatus,
-  useOnlineSongs,
   type OnlineSearchProps,
-} from '../online-songs';
-import { usePlayer } from '../state';
-import { handleSongSearch } from '../song-search';
-import {
-  EmptyState,
-  Modal,
-  PlaybackControls,
-  QueuePanel,
-  SearchField,
-  SongArt,
-  TrackList,
-} from '../components';
-import { Playlists } from './Playlists';
-import { Settings } from './Settings';
-import { BrandMark, Wordmark } from '../Brand';
+  useOnlineSongs,
+  OnlineSearchStatus,
+  OnlineSongRow,
+  handleSongSearch,
+} from '@renderer/features/online-songs';
+import { PlaybackControls, QueuePanel } from '@renderer/features/playback';
+import { Playlists } from '@renderer/features/playlists';
+import { Settings } from '@renderer/features/settings';
+import { BrandMark, Wordmark } from '@renderer/shared/components/Brand';
+import { EmptyState } from '@renderer/shared/components/EmptyState';
+import { Modal } from '@renderer/shared/components/Modal';
+import { SearchField } from '@renderer/shared/components/SearchField';
+import { usePlayer } from '@renderer/shared/hooks/usePlayer';
+import type { OnlineSong } from '@shared/contracts';
 
 export function Library({
   onSelectOnlineSong,

@@ -1,0 +1,72 @@
+.playlist-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 18px;
+}
+.playlist-card {
+  position: relative;
+  padding: 13px;
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 11px;
+  transition: border-color 150ms ease;
+}
+.playlist-card:hover,
+.playlist-card:focus-within {
+  border-color: var(--control-border);
+}
+.playlist-art {
+  position: relative;
+  height: 145px;
+  background: var(--surface);
+  border-radius: 7px;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+  overflow: hidden;
+  margin-bottom: 14px;
+}
+.playlist-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.playlist-open {
+  padding: 0;
+  background: none;
+  text-align: left;
+}
+.playlist-open::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: 11px;
+}
+.playlist-open:focus-visible {
+  outline: none;
+}
+.playlist-open:focus-visible::after {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+.playlist-description {
+  font-size: 11px;
+  height: 35px;
+  overflow: hidden;
+  margin: 6px 0 14px;
+}
+.playlist-queue {
+  position: absolute;
+  right: 13px;
+  bottom: 13px;
+  z-index: 1;
+  padding: 7px 11px;
+  opacity: 0;
+}
+.playlist-card:hover .playlist-queue,
+.playlist-queue:focus-visible {
+  opacity: 1;
+}
+.playlist-card .section-heading {
+  font-size: 10px;
+}

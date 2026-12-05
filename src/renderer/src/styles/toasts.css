@@ -1,0 +1,56 @@
+.toast-stack {
+  position: fixed;
+  z-index: 100;
+  right: 16px;
+  bottom: 16px;
+  width: min(380px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+  pointer-events: none;
+}
+.toast-stack:empty {
+  display: none;
+}
+.toast {
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  box-shadow: 0 6px 24px var(--backdrop);
+  padding: 12px;
+  border-radius: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 12px;
+  flex-shrink: 0;
+  pointer-events: auto;
+  overflow-wrap: anywhere;
+}
+.toast.error {
+  background: var(--error-surface);
+  border-color: var(--error);
+  color: var(--error);
+}
+.toast > svg {
+  flex-shrink: 0;
+}
+.toast > span {
+  min-width: 0;
+  flex: 1;
+}
+.spin {
+  animation: spin 1.2s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.loading {
+  padding: 40px;
+  display: flex;
+  gap: 14px;
+}

@@ -1,13 +1,10 @@
-import { useState } from 'react';
 import { ChevronDown, ChevronUp, ExternalLink, Search, X } from 'lucide-react';
-import { usePlayer } from '../state';
-import {
-  IconButton,
-  PlaybackControls,
-  QueuePanel,
-  SongArt,
-} from '../components';
-import { BrandMark, Wordmark } from '../Brand';
+import { useState } from 'react';
+import { SongArt } from '@renderer/features/library';
+import { PlaybackControls, QueuePanel } from '@renderer/features/playback';
+import { BrandMark, Wordmark } from '@renderer/shared/components/Brand';
+import { IconButton } from '@renderer/shared/components/IconButton';
+import { usePlayer } from '@renderer/shared/hooks/usePlayer';
 
 export function Widget() {
   const { state, run } = usePlayer();

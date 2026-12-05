@@ -6,8 +6,8 @@ import {
   type DesktopApi,
   type Track,
 } from '../src/shared/contracts';
-import { PlayerProvider } from '../src/renderer/src/state';
-import '../src/renderer/src/styles.css';
+import { PlayerProvider } from '../src/renderer/src/app/PlayerProvider';
+import '../src/renderer/src/styles/index.css';
 
 export const tracks: Track[] = ['Alpha', 'Bravo', 'Charlie'].map(
   (title, index) => ({

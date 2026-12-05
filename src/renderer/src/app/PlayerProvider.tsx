@@ -1,28 +1,15 @@
-import {
-  createContext,
-  useCallback,
-  useContext,
-  useEffect,
-  useState,
-  type ReactNode,
-} from 'react';
-import type { AppState, Command } from '../../shared/contracts';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import type { AppState, Command } from '@shared/contracts';
+import { errorMessage } from '@shared/utils/error-message';
+import { PlayerContext } from '@renderer/shared/hooks/usePlayer';
 import { Toasts } from './Toasts';
 
-interface PlayerContext {
-  state: AppState | null;
-  run(command: Command): Promise<boolean>;
-  reportError(failure: unknown): void;
-}
-const Context = createContext<PlayerContext | null>(null);
-
+/** Subscribes to main-process state and exposes it with command dispatch. */
 export function PlayerProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<AppState | null>(null);
   const [localNotices, setLocalNotices] = useState<AppState['notices']>([]);
   const report = useCallback((failure: unknown) => {
-    const message = (
-      failure instanceof Error ? failure.message : String(failure)
-    ).replace(
+    const message = errorMessage(failure).replace(
       /^Error invoking remote method 'app:(command|state|metadata-suggestions|online-song-search)':\s*(Error:\s*)?/,
       '',
     );
@@ -111,19 +98,13 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     ),
   ];
   return (
-    <Context.Provider value={{ state, run, reportError: report }}>
+    <PlayerContext.Provider value={{ state, run, reportError: report }}>
       {children}
       <Toasts
         notices={notices}
         busy={state?.busy ?? false}
         onDismiss={dismiss}
       />
-    </Context.Provider>
+    </PlayerContext.Provider>
   );
-}
-
-export function usePlayer(): PlayerContext {
-  const context = useContext(Context);
-  if (!context) throw new Error('PlayerProvider is required.');
-  return context;
 }

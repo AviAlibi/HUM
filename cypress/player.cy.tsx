@@ -1,9 +1,10 @@
-import { Library } from '../src/renderer/src/features/Library';
-import { Widget } from '../src/renderer/src/features/Widget';
-import { QuickSearch } from '../src/renderer/src/features/QuickSearch';
-import { Playlists } from '../src/renderer/src/features/Playlists';
-import { QueuePanel, TrackEditor } from '../src/renderer/src/components';
-import { Settings } from '../src/renderer/src/features/Settings';
+import { Library } from '../src/renderer/src/windows/Library';
+import { Widget } from '../src/renderer/src/windows/Widget';
+import { QuickSearch } from '../src/renderer/src/windows/QuickSearch';
+import { Playlists } from '../src/renderer/src/features/playlists';
+import { QueuePanel } from '../src/renderer/src/features/playback';
+import { TrackEditor } from '../src/renderer/src/features/library';
+import { Settings } from '../src/renderer/src/features/settings';
 import { createPlayer, tracks } from './player';
 import type {
   Command,

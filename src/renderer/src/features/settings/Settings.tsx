@@ -1,37 +1,14 @@
-import { useEffect, useState, type KeyboardEvent } from 'react';
 import { FolderOpen, Keyboard, RotateCcw, Save } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { IconButton } from '@renderer/shared/components/IconButton';
+import { usePlayer } from '@renderer/shared/hooks/usePlayer';
 import {
   defaultShortcuts,
   shortcutActions,
   shortcutLabels,
   type ShortcutAction,
-} from '../../../shared/contracts';
-import { usePlayer } from '../state';
-import { IconButton } from '../components';
-
-function accelerator(event: KeyboardEvent<HTMLInputElement>): string | null {
-  if (['Control', 'Alt', 'Shift', 'Meta'].includes(event.key)) return null;
-  const keys: Record<string, string> = {
-    ' ': 'Space',
-    ArrowRight: 'Right',
-    ArrowLeft: 'Left',
-    ArrowUp: 'Up',
-    ArrowDown: 'Down',
-    '+': 'Plus',
-  };
-  const key =
-    keys[event.key] ??
-    (event.key.length === 1 ? event.key.toUpperCase() : event.key);
-  return [
-    event.ctrlKey && 'Control',
-    event.metaKey && 'Super',
-    event.altKey && 'Alt',
-    event.shiftKey && 'Shift',
-    key,
-  ]
-    .filter(Boolean)
-    .join('+');
-}
+} from '@shared/contracts';
+import { accelerator } from './keyboard-accelerator';
 
 export function Settings() {
   const { state, run } = usePlayer();
