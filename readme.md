@@ -37,7 +37,8 @@ especially AAC/M4A variations.
 
 ## Features
 
-- Search local songs by title, artist, album or filename.
+- Search local songs by title, artist, album or filename, followed by matching
+  online recordings from Deezer.
 - Edit-song Title, Artist and Album fields suggest recordings from your library
   and Deezer after a short typing pause. Select a match (or use arrow keys and
   Enter) to fill all three fields; changes are applied only with Save changes.
@@ -104,6 +105,37 @@ returns focus to the previous app/window, preserving that app's text caret and
 selection. Switching apps yourself dismisses Quick Add without stealing focus
 back. Windows and macOS native activation is used; games that prohibit focus
 changes or run on a different desktop may still require manual refocusing.
+
+### Local-first internet search
+
+The main search bar and Quick Add show matching local songs immediately, then
+search Deezer's song catalog after a 500 ms pause. Up to ten distinct external
+recordings appear under **Online matches**, after local results; recordings
+already in your library are omitted. Queries can contain song, artist or album
+text. Search failures use toasts and offer **Retry online search** without
+changing the query.
+
+Local playback/queue shortcuts stay unchanged. In Quick Add, arrows can move
+from local rows into external rows; Enter selects the highlighted result.
+External songs are metadata-only catalog results, not local audio files.
+The default external action opens the recording on Deezer; it does not download
+audio or insert an unplayable catalog ID into the queue.
+
+Both search views accept `onSelectOnlineSong: OnlineSongHandler` and an optional
+`onlineActionLabel`. This is the integration point for a separate, authorised
+music-retrieval function:
+
+```tsx
+<Library onSelectOnlineSong={pullMusic} onlineActionLabel="Pull music" />
+<QuickSearch onSelectOnlineSong={pullMusic} onlineActionLabel="Pull music" />
+```
+
+The async hook receives the complete `OnlineSong`: provider, provider ID,
+title, artist, album, duration and catalog source URL. It resolves when handling
+finishes and throws on failure. Quick Add waits before closing; failures show
+toasts and leave it open. Your retriever owns acquisition, import and queueing;
+catalog source URLs are not downloadable audio URLs. File/network acquisition
+should run in the main process through a trusted IPC command.
 
 ### Queue rules
 
@@ -407,7 +439,9 @@ available to replace any cover.
 
 Artwork lookup sends saved song titles and artist names to Deezer. Edit-song
 suggestions send the active field's text after typing or focusing it, including
-album queries. Refocusing an unchanged field runs a fresh search after the pause.
+album queries. Main-library and Quick Add searches also send your query text
+after a pause, independently of the automatic-artwork preference.
+Refocusing an unchanged field runs a fresh search after the pause.
 They show up to ten unique matches, using dedicated artist and album searches
 and ranked song results. Local matches appear immediately; online requests are
 debounced for 500 ms and take priority once available. Use arrows to highlight a

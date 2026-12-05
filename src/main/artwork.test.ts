@@ -32,6 +32,76 @@ const create = (response: Response) => {
 };
 
 describe('Deezer artwork client', () => {
+  it('searches the song pool by artist or combined text without filtering only titles', async () => {
+    const { client, request } = create(
+      json({
+        data: [
+          {
+            ...recording,
+            artist: { ...recording.artist, name: 'Rihanna' },
+            title: 'Disturbia',
+          },
+          {
+            ...recording,
+            id: 2,
+            artist: { ...recording.artist, name: 'Rihanna' },
+            title: 'Umbrella',
+          },
+        ],
+      }),
+    );
+    const matches = await client.searchSongs(
+      'Rihanna',
+      new AbortController().signal,
+    );
+    expect(matches.map((song) => song.title)).toEqual([
+      'Disturbia',
+      'Umbrella',
+    ]);
+    expect(matches[0]).toEqual({
+      id: 1,
+      provider: 'deezer',
+      title: 'Disturbia',
+      artist: 'Rihanna',
+      album: 'An Album',
+      duration: 200,
+      sourceUrl: 'https://www.deezer.com/track/1',
+    });
+    expect(request.mock.calls[0]![0].searchParams.get('q')).toBe('Rihanna');
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+  it('keeps valid distinct recordings in provider order so local deduplication can precede the UI limit', async () => {
+    const { client } = create(
+      json({
+        data: [
+          { ...recording, title: '' },
+          { ...recording, artist: { ...recording.artist, name: '' } },
+          { ...recording, title: 'x'.repeat(201) },
+          recording,
+          {
+            ...recording,
+            id: 20,
+            title: 'a song',
+            album: { ...recording.album, title: 'Compilation' },
+          },
+          ...Array.from({ length: 12 }, (_, index) => ({
+            ...recording,
+            id: index + 2,
+            title: `Song ${index}`,
+          })),
+        ],
+      }),
+    );
+    const matches = await client.searchSongs(
+      'An Artist A Song',
+      new AbortController().signal,
+    );
+    expect(matches).toHaveLength(13);
+    expect(matches.map((song) => song.id)).toEqual(
+      Array.from({ length: 13 }, (_, index) => index + 1),
+    );
+    expect(matches[0]!.title).toBe('A Song');
+  });
   it.each([
     ['title', 'A Sogn', '/search'],
     ['artist', 'An Artst', '/search/artist'],

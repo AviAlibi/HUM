@@ -21,6 +21,8 @@ import {
   audioEventSchema,
   commandSchema,
   metadataSuggestionQuerySchema,
+  onlineSongQuerySchema,
+  type OnlineSongSearchResult,
   type MetadataSuggestionResult,
   type AppState,
 } from '../shared/contracts';
@@ -60,12 +62,15 @@ let quitting = false;
 let shutdownStarted = false;
 let savePositionTimer: ReturnType<typeof setTimeout> | undefined;
 let suggestionAbort: AbortController | null = null;
+const onlineSearches = new Map<number, AbortController>();
 const uiWindows = new Set<BrowserWindow>();
 const devUrl = process.env['ELECTRON_RENDERER_URL'];
 const searchFocus = new SearchFocus();
 
 function closeSearch(): void {
   if (!searchWindow) return;
+  onlineSearches.get(searchWindow.webContents.id)?.abort();
+  onlineSearches.delete(searchWindow.webContents.id);
   try {
     searchFocus.close(searchWindow);
   } catch (error) {
@@ -423,6 +428,34 @@ async function start(): Promise<void> {
     observe(controller.audioEvent(parsed.data));
   });
 
+  ipcMain.handle(
+    'app:online-song-search',
+    async (event, input: unknown): Promise<OnlineSongSearchResult> => {
+      if (
+        event.sender !== libraryWindow?.webContents &&
+        event.sender !== searchWindow?.webContents
+      )
+        throw new Error('Untrusted online song search request.');
+      const query = onlineSongQuerySchema.parse(input);
+      const senderId = event.sender.id;
+      onlineSearches.get(senderId)?.abort();
+      const abort = new AbortController();
+      onlineSearches.set(senderId, abort);
+      try {
+        const matches = await controller.searchOnlineSongs(query, abort.signal);
+        return abort.signal.aborted
+          ? { cancelled: true }
+          : { cancelled: false, matches };
+      } catch (error) {
+        if (abort.signal.aborted) return { cancelled: true };
+        throw error;
+      } finally {
+        if (onlineSearches.get(senderId) === abort)
+          onlineSearches.delete(senderId);
+      }
+    },
+  );
+
   libraryWindow = makeWindow('library');
   widgetWindow = makeWindow('widget');
   searchWindow = makeWindow('search');
@@ -531,6 +564,8 @@ app.on('before-quit', (event) => {
   if (shutdownStarted) return;
   shutdownStarted = true;
   suggestionAbort?.abort();
+  for (const abort of onlineSearches.values()) abort.abort();
+  onlineSearches.clear();
   clearTimeout(savePositionTimer);
   observe(
     controller

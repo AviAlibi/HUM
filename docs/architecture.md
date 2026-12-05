@@ -179,6 +179,30 @@ Artwork lookup has no informational progress or success notices. The song editor
 shows a loading indicator in its artwork preview, then the cached cover.
 Unmatched searches and provider failures produce error toasts.
 
+Main-library and Quick Add search share a local-first online-song hook. Local
+results render synchronously; a 500 ms pause triggers a bounded, throttled Deezer
+catalog request. General song/artist/album queries retain provider-ranked
+recordings rather than the title-only filtering used for metadata autocomplete.
+Up to 25 provider recordings are fetched; title/artist normalization suppresses
+alternate album releases and recordings already in the local catalog before
+the renderer caps the remaining external rows at ten.
+
+`app:online-song-search` accepts validated text only from the library and Quick
+Add windows. Each sender has its own abort controller, so one window cannot
+cancel the other's query. Superseded requests return explicit cancellation;
+failures reject and become renderer toasts with a retry action. Quick Add closing
+and application shutdown abort outstanding requests. Stale renderer responses
+are ignored, and search never changes local songs or the queue.
+
+Both views accept `onSelectOnlineSong: (song: OnlineSong) => Promise<void>` and
+`onlineActionLabel`, keeping discovery independent of acquisition. The callback
+receives provider ID, title, artist, album, duration and a catalog page URL (not
+audio). Resolution means handling completed; rejection shows an error and keeps
+Quick Add open. Without a callback, `openOnlineSong` builds the canonical Deezer
+track URL in main and opens it externally. External IDs never become local IDs.
+An authorised retriever must implement its own main-process IPC, acquisition,
+import and any requested queue mutation; no audio downloader is implemented.
+
 Network work runs outside the controller's serialized command chain. Only bounded
 local image writes are enqueued back into it, with checks that the library and
 song identities are still current. Automatic and batch lookups preserve custom

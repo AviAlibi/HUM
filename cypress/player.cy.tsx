@@ -8,10 +8,237 @@ import { createPlayer, tracks } from './player';
 import type {
   Command,
   MetadataSuggestionResult,
+  OnlineSong,
+  OnlineSongSearchResult,
 } from '../src/shared/contracts';
 
 const alpha = tracks[0]!;
 const bravo = tracks[1]!;
+
+describe('local-first online song search', () => {
+  const external: OnlineSong = {
+    provider: 'deezer',
+    id: 925118,
+    title: 'Alpha Online',
+    artist: 'Another artist',
+    album: 'Another album',
+    duration: 238,
+    sourceUrl: 'https://www.deezer.com/track/925118',
+  };
+  it('shows local results immediately, then distinct online recordings below them after the pause', () => {
+    cy.clock(0, ['setTimeout', 'clearTimeout']);
+    const player = createPlayer();
+    player.searchOnlineSongs.resolves({
+      cancelled: false,
+      matches: [
+        {
+          ...external,
+          id: 1,
+          title: 'ALPHA',
+          artist: alpha.artist.toUpperCase(),
+        },
+        external,
+      ],
+    });
+    player.mount(<Library />);
+    cy.get('[aria-label="Search songs"]').type('Alpha');
+    cy.get('[aria-label="Play Alpha"]').should('be.visible');
+    cy.tick(499);
+    cy.get('@searchOnlineSongs').should('not.have.been.called');
+    cy.tick(1);
+    cy.get('@searchOnlineSongs').should('have.been.calledWithExactly', 'Alpha');
+    cy.get('.online-song')
+      .should('have.length', 1)
+      .and('contain.text', 'Alpha Online');
+    cy.get('[aria-label="Play Alpha"]').then(($local) => {
+      const bottom = $local[0]!.getBoundingClientRect().bottom;
+      cy.get('.online-song').should(($online) =>
+        expect($online[0]!.getBoundingClientRect().top).to.be.greaterThan(
+          bottom,
+        ),
+      );
+    });
+    cy.get('.online-song').click();
+    cy.get('@execute')
+      .should('have.been.calledWithExactly', {
+        type: 'openOnlineSong',
+        songId: external.id,
+      })
+      .and('not.have.been.calledWithMatch', { type: 'append' });
+  });
+  it('keeps Quick Add local-first and navigates to an external result without queueing a fake local song', () => {
+    cy.clock(0, ['setTimeout', 'clearTimeout']);
+    const player = createPlayer();
+    player.searchOnlineSongs.resolves({
+      cancelled: false,
+      matches: [external],
+    });
+    player.mount(<QuickSearch />);
+    cy.get('[aria-label="Search songs"]').type('Alpha');
+    cy.tick(500);
+    cy.get('[role="option"]')
+      .should('have.length', 2)
+      .first()
+      .should('contain.text', 'Alpha')
+      .and('not.contain.text', 'Online');
+    cy.get('[aria-label="Search songs"]').type('{downarrow}');
+    cy.get('.online-song').should('have.attr', 'aria-selected', 'true');
+    cy.get('[aria-label="Search songs"]').type('{enter}');
+    cy.get('@execute')
+      .should('have.been.calledWithExactly', {
+        type: 'openOnlineSong',
+        songId: external.id,
+      })
+      .and('have.been.calledWithExactly', { type: 'closeSearch' })
+      .and('not.have.been.calledWithMatch', { type: 'append' })
+      .and('not.have.been.calledWithMatch', { type: 'playNow' });
+  });
+  it('fills ten online rows after removing higher-ranked songs already in the library', () => {
+    cy.clock(0, ['setTimeout', 'clearTimeout']);
+    const local = Array.from({ length: 10 }, (_, index) => ({
+      ...alpha,
+      id: String(index + 1).padStart(64, '0'),
+      title: `Alpha Local ${index}`,
+    }));
+    const player = createPlayer({ tracks: local });
+    player.searchOnlineSongs.resolves({
+      cancelled: false,
+      matches: [
+        ...local.map((song, index) => ({
+          ...external,
+          id: index + 1,
+          title: song.title,
+          artist: song.artist,
+        })),
+        ...Array.from({ length: 15 }, (_, index) => ({
+          ...external,
+          id: index + 20,
+          title: `Alpha Online ${index}`,
+        })),
+      ],
+    });
+    player.mount(<Library />);
+    cy.get('[aria-label="Search songs"]').type('Alpha');
+    cy.tick(500);
+    cy.get('.online-song')
+      .should('have.length', 10)
+      .first()
+      .should('contain.text', 'Alpha Online 0');
+    cy.get('.online-song').last().should('contain.text', 'Alpha Online 9');
+  });
+  for (const View of [Library, QuickSearch]) {
+    it(`passes complete song data to the retrieval hook in ${View.name} and waits for completion`, () => {
+      cy.clock(0, ['setTimeout', 'clearTimeout']);
+      const player = createPlayer();
+      player.searchOnlineSongs.resolves({
+        cancelled: false,
+        matches: [external],
+      });
+      const pending: { complete?: () => void } = {};
+      const pull = cy
+        .stub()
+        .as('pullMusic')
+        .callsFake(
+          () =>
+            new Promise<void>((resolve) => {
+              pending.complete = resolve;
+            }),
+        );
+      player.mount(
+        <View onSelectOnlineSong={pull} onlineActionLabel="Pull music" />,
+      );
+      cy.get('[aria-label="Search songs"]').type('Alpha');
+      cy.tick(500);
+      cy.get('.online-song').click().should('be.disabled');
+      cy.get('@pullMusic')
+        .should('have.been.calledOnce')
+        .and('have.been.calledWithExactly', external);
+      cy.get('@execute').should('not.have.been.called');
+      cy.then(() => {
+        if (!pending.complete)
+          throw new Error('The retrieval hook did not start.');
+        pending.complete();
+      });
+      if (View === QuickSearch)
+        cy.get('@execute').should('have.been.calledWithExactly', {
+          type: 'closeSearch',
+        });
+      else cy.get('.online-song').should('not.be.disabled');
+    });
+  }
+  it('ignores earlier query responses and clears external rows with the query', () => {
+    cy.clock(0, ['setTimeout', 'clearTimeout']);
+    const player = createPlayer();
+    const old: { complete?: (value: OnlineSongSearchResult) => void } = {};
+    player.searchOnlineSongs.callsFake((query: string) =>
+      query === 'Al'
+        ? new Promise<OnlineSongSearchResult>((resolve) => {
+            old.complete = resolve;
+          })
+        : Promise.resolve({
+            cancelled: false,
+            matches: [{ ...external, title: 'Bravo Online' }],
+          }),
+    );
+    player.mount(<Library />);
+    cy.get('[aria-label="Search songs"]').type('Al');
+    cy.tick(500);
+    cy.get('@searchOnlineSongs').should('have.been.calledOnce');
+    cy.get('[aria-label="Search songs"]').clear().type('Br');
+    cy.tick(500);
+    cy.contains('.online-song', 'Bravo Online').should('be.visible');
+    cy.then(() => {
+      if (!old.complete) throw new Error('The first query did not start.');
+      old.complete({ cancelled: false, matches: [external] });
+    });
+    cy.contains('.online-song', 'Alpha Online').should('not.exist');
+    cy.get('[aria-label="Clear search"]').click();
+    cy.get('.online-songs').should('not.exist');
+  });
+  it('reports failed searches as toasts, keeps local results and retries without changing the query', () => {
+    cy.clock(0, ['setTimeout', 'clearTimeout']);
+    const player = createPlayer();
+    player.searchOnlineSongs.rejects(new Error('Catalog unavailable'));
+    player.mount(<Library />);
+    cy.get('[aria-label="Search songs"]').type('Alpha');
+    cy.tick(500);
+    cy.contains('.toast[role="alert"]', 'Catalog unavailable').should(
+      'be.visible',
+    );
+    cy.get('[aria-label="Play Alpha"]').should('be.visible');
+    cy.contains('button', 'Retry online search').click();
+    cy.then(() =>
+      player.searchOnlineSongs.resolves({
+        cancelled: false,
+        matches: [external],
+      }),
+    );
+    cy.tick(500);
+    cy.get('@searchOnlineSongs').should('have.been.calledTwice');
+    cy.contains('.online-song', 'Alpha Online').should('be.visible');
+  });
+  it('surfaces retrieval-hook failures without closing Quick Add or losing local results', () => {
+    cy.clock(0, ['setTimeout', 'clearTimeout']);
+    const player = createPlayer();
+    player.searchOnlineSongs.resolves({
+      cancelled: false,
+      matches: [external],
+    });
+    const pull = cy.stub().rejects(new Error('Retrieval failed'));
+    player.mount(
+      <QuickSearch onSelectOnlineSong={pull} onlineActionLabel="Pull music" />,
+    );
+    cy.get('[aria-label="Search songs"]').type('Alpha');
+    cy.tick(500);
+    cy.get('.online-song').click();
+    cy.contains('.toast[role="alert"]', 'Retrieval failed').should(
+      'be.visible',
+    );
+    cy.get('.online-song').should('not.be.disabled');
+    cy.get('@execute').should('not.have.been.called');
+    cy.get('[role="option"]').first().should('contain.text', 'Alpha');
+  });
+});
 
 describe('song metadata suggestions', () => {
   const disturbia = {
@@ -848,7 +1075,7 @@ describe('quick search', () => {
     const player = createPlayer();
     player.mount(<QuickSearch />);
     cy.get('[aria-label="Search songs"]').type('No matching song{enter}');
-    cy.contains('No songs found').should('be.visible');
+    cy.contains('No local matches').should('be.visible');
     cy.get('@execute').should('not.have.been.called');
     cy.then(() => {
       player.execute.rejects(new Error('Song unavailable'));

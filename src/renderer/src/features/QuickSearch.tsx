@@ -4,9 +4,18 @@ import { searchTracks } from '../../../shared/contracts';
 import { usePlayer } from '../state';
 import { EmptyState, IconButton, SearchField } from '../components';
 import { BrandMark } from '../Brand';
+import {
+  OnlineSongRow,
+  OnlineSearchStatus,
+  useOnlineSongs,
+  type OnlineSearchProps,
+} from '../online-songs';
 
-export function QuickSearch() {
-  const { state, run } = usePlayer();
+export function QuickSearch({
+  onSelectOnlineSong,
+  onlineActionLabel,
+}: OnlineSearchProps = {}) {
+  const { state, run, reportError } = usePlayer();
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState(0);
   const [pending, setPending] = useState(false);
@@ -16,6 +25,9 @@ export function QuickSearch() {
     () => searchTracks(state?.tracks ?? [], query).slice(0, 50),
     [state?.tracks, query],
   );
+  const online = useOnlineSongs(query);
+  const total = results.length + online.matches.length;
+  const activeIndex = Math.max(0, Math.min(selected, total - 1));
   useEffect(
     () =>
       window.searchFocus.subscribe(() => {
@@ -30,18 +42,30 @@ export function QuickSearch() {
   }, []);
   useEffect(() => {
     selectedRef.current?.scrollIntoView({ block: 'nearest' });
-  }, [selected]);
+  }, [activeIndex, total]);
   const add = async (index: number, playNow = false): Promise<void> => {
     const track = results[index];
-    if (!track || pending) return;
+    const external = online.matches[index - results.length];
+    if ((!track && !external) || pending) return;
     setPending(true);
     try {
-      const success = await run(
-        playNow
-          ? { type: 'playNow', trackId: track.id }
-          : { type: 'append', trackId: track.id, placement: 'end' },
-      );
+      let success = false;
+      if (track)
+        success = await run(
+          playNow
+            ? { type: 'playNow', trackId: track.id }
+            : { type: 'append', trackId: track.id, placement: 'end' },
+        );
+      else if (external) {
+        if (onSelectOnlineSong) {
+          await onSelectOnlineSong(external);
+          success = true;
+        } else
+          success = await run({ type: 'openOnlineSong', songId: external.id });
+      }
       if (success) await run({ type: 'closeSearch' });
+    } catch (error) {
+      reportError(error);
     } finally {
       setPending(false);
     }
@@ -53,18 +77,20 @@ export function QuickSearch() {
         if (event.key === 'Escape') {
           event.preventDefault();
           void run({ type: 'closeSearch' });
+          return;
         }
+        if (event.target instanceof HTMLButtonElement) return;
         if (event.key === 'ArrowDown') {
           event.preventDefault();
-          setSelected(Math.max(0, Math.min(selected + 1, results.length - 1)));
+          setSelected(Math.max(0, Math.min(activeIndex + 1, total - 1)));
         }
         if (event.key === 'ArrowUp') {
           event.preventDefault();
-          setSelected(Math.max(selected - 1, 0));
+          setSelected(Math.max(activeIndex - 1, 0));
         }
         if (event.key === 'Enter') {
           event.preventDefault();
-          void add(selected, event.shiftKey);
+          void add(activeIndex, event.shiftKey);
         }
       }}
     >
@@ -89,12 +115,15 @@ export function QuickSearch() {
         placeholder="What do you want to hear?"
       />
       <div className="quick-results" role="listbox" aria-label="Search results">
+        {online.visible && (
+          <h3 className="search-results-heading">In your library</h3>
+        )}
         {results.map((track, index) => (
           <button
-            ref={index === selected ? selectedRef : undefined}
+            ref={index === activeIndex ? selectedRef : undefined}
             role="option"
-            aria-selected={index === selected}
-            className={`quick-result ${index === selected ? 'selected' : ''}`}
+            aria-selected={index === activeIndex}
+            className={`quick-result ${index === activeIndex ? 'selected' : ''}`}
             key={track.id}
             disabled={pending}
             onClick={() => void add(index)}
@@ -111,7 +140,9 @@ export function QuickSearch() {
           <EmptyState
             title={
               state?.settings.libraryRoot
-                ? 'No songs found'
+                ? online.visible
+                  ? 'No local matches'
+                  : 'No songs found'
                 : 'Choose a music directory first'
             }
           >
@@ -122,13 +153,42 @@ export function QuickSearch() {
             </p>
           </EmptyState>
         )}
+        {online.visible && (
+          <section className="online-songs" aria-label="Online songs">
+            <h3 className="search-results-heading">
+              Online matches <small>Deezer catalog</small>
+            </h3>
+            <OnlineSearchStatus search={online} />
+            {online.matches.map((song, index) => (
+              <OnlineSongRow
+                key={song.id}
+                song={song}
+                actionLabel={
+                  onlineActionLabel ??
+                  (onSelectOnlineSong ? 'Select song' : 'Open on Deezer')
+                }
+                selected={activeIndex === results.length + index}
+                {...(activeIndex === results.length + index
+                  ? { buttonRef: selectedRef }
+                  : {})}
+                disabled={pending}
+                onSelect={() => void add(results.length + index)}
+              />
+            ))}
+          </section>
+        )}
       </div>
       <div className="quick-footer">
         <span>↑ ↓ navigate</span>
         <span>
-          <CornerDownLeft size={12} /> add to end
+          <CornerDownLeft size={12} />{' '}
+          {activeIndex < results.length
+            ? 'add to end'
+            : onSelectOnlineSong
+              ? 'select online song'
+              : 'open on Deezer'}
         </span>
-        <span>Shift + Enter play now</span>
+        {activeIndex < results.length && <span>Shift + Enter play now</span>}
         <span>Esc close</span>
       </div>
     </div>
