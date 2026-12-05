@@ -472,7 +472,7 @@ test('widget header adds songs and collapse shrinks the native window', async ({
       return { ...window.getBounds(), resizable: window.isResizable() };
     });
   const collapsed = await bounds();
-  expect(collapsed.height).toBe(176);
+  expect(collapsed.height).toBe(134);
   for (let cycle = 0; cycle < 2; cycle++) {
     await widget.getByRole('button', { name: 'Expand widget' }).click();
     await expect.poll(async () => (await bounds()).height).toBe(590);
@@ -1205,6 +1205,21 @@ test('header divider stays below native window controls when restored and maximi
       )
       .toBeGreaterThanOrEqual(0);
   }
+});
+
+test('closing the library window hides it without quitting hum', async () => {
+  const nativeWindow = await application.browserWindow(mainWindow);
+  await nativeWindow.evaluate((window) => window.close());
+  await expect
+    .poll(() => nativeWindow.evaluate((window) => window.isVisible()))
+    .toBe(false);
+  await expect(mainWindow.getByRole('navigation')).toHaveCount(1);
+  await application.evaluate(({ app }) => {
+    app.emit('second-instance');
+  });
+  await expect
+    .poll(() => nativeWindow.evaluate((window) => window.isVisible()))
+    .toBe(true);
 });
 
 test.describe('macOS integration', () => {

@@ -1,9 +1,10 @@
-import { Library } from '../src/renderer/src/features/Library';
-import { Widget } from '../src/renderer/src/features/Widget';
-import { QuickSearch } from '../src/renderer/src/features/QuickSearch';
-import { Playlists } from '../src/renderer/src/features/Playlists';
-import { QueuePanel, TrackEditor } from '../src/renderer/src/components';
-import { Settings } from '../src/renderer/src/features/Settings';
+import { Library } from '../src/renderer/src/windows/Library';
+import { Widget } from '../src/renderer/src/windows/Widget';
+import { QuickSearch } from '../src/renderer/src/windows/QuickSearch';
+import { Playlists } from '../src/renderer/src/features/playlists';
+import { QueuePanel } from '../src/renderer/src/features/playback';
+import { TrackEditor } from '../src/renderer/src/features/library';
+import { Settings } from '../src/renderer/src/features/settings';
 import { createPlayer, tracks } from './player';
 import type {
   Command,
@@ -711,27 +712,39 @@ describe('toast notifications', () => {
     cy.get('.toast[role="alert"]').should('not.exist');
   });
 
-  for (const [view, component] of [
-    ['collapsed widget', <Widget />],
-    ['quick search', <QuickSearch />],
-  ] as const) {
-    it(`shows failures in ${view} without expanding or shifting it`, () => {
-      createPlayer({
-        notices: [
-          {
-            id: 'playback-error',
-            message: 'Audio unavailable',
-            level: 'error',
-          },
-        ],
-      }).mount(component);
-      cy.contains('.toast[role="alert"]', 'Audio unavailable').should(
-        'be.visible',
-      );
-      cy.get('.toast-stack').should('have.css', 'position', 'fixed');
-      cy.get('.notices, .form-error').should('not.exist');
-    });
-  }
+  it('shows a download indicator instead of toasts in the widget', () => {
+    createPlayer({
+      activeDownloads: 1,
+      notices: [
+        { id: 'playback-error', message: 'Audio unavailable', level: 'error' },
+        {
+          id: 'download',
+          message: 'Downloading Bravo… 40%',
+          level: 'info',
+          pending: true,
+        },
+      ],
+    }).mount(<Widget />, { hideToasts: true });
+    cy.get('[aria-label="Downloading a song"]').should('be.visible');
+    cy.get('.toast-stack').should('not.exist');
+  });
+
+  it('shows failures in quick search without expanding or shifting it', () => {
+    createPlayer({
+      notices: [
+        {
+          id: 'playback-error',
+          message: 'Audio unavailable',
+          level: 'error',
+        },
+      ],
+    }).mount(<QuickSearch />);
+    cy.contains('.toast[role="alert"]', 'Audio unavailable').should(
+      'be.visible',
+    );
+    cy.get('.toast-stack').should('have.css', 'position', 'fixed');
+    cy.get('.notices, .form-error').should('not.exist');
+  });
 });
 
 describe('online artwork', () => {

@@ -1,0 +1,70 @@
+.player-bar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 35px;
+  padding: 12px 24px;
+  background: var(--player);
+  border-top: 1px solid var(--border);
+}
+.now-playing {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 245px;
+  min-width: 170px;
+}
+.playback-state {
+  color: var(--muted);
+  font-size: 9px;
+}
+.playback-controls {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  flex: 1;
+}
+.transport {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.transport .icon-button:first-child {
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+  padding: 8px;
+}
+.transport .icon-button:first-child:hover:not(:disabled) {
+  background: var(--accent-hover);
+  color: var(--on-accent);
+}
+.transport .icon-button:first-child:active:not(:disabled) {
+  background: var(--accent-pressed);
+}
+.seek {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: 1;
+}
+.seek span {
+  color: var(--muted);
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  min-width: 25px;
+}
+.seek input {
+  min-width: 35px;
+  width: 100%;
+}
+.volume {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--muted);
+  margin-left: 10px;
+}
+.volume input {
+  width: 70px;
+}

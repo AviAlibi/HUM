@@ -1,0 +1,74 @@
+.queue-sidebar {
+  border-left: 1px solid var(--border);
+  background: var(--surface);
+  overflow: hidden;
+  padding: 24px 18px;
+}
+.queue-panel {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+.queue-panel h2 {
+  font-size: 14px;
+}
+.queue-panel > .section-heading {
+  flex-wrap: wrap;
+}
+.queue-current {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 13px;
+  margin-bottom: 16px;
+}
+.queue-current .eyebrow {
+  font-size: 8px;
+}
+.queue-current strong {
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+.queue-current .muted {
+  font-size: 12px;
+}
+.queue-current .text-button {
+  font-size: 10px;
+  margin-top: 4px;
+}
+.queue-items {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+}
+.queue-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+.queue-number {
+  font-size: 9px;
+  color: var(--muted);
+  width: 12px;
+}
+.queue-actions {
+  display: flex;
+  gap: 1px;
+}
+.queue-actions .icon-button {
+  padding: 4px 2px;
+}
+.queue-item .track-copy strong {
+  font-size: 12px;
+}
+.queue-item em {
+  color: var(--accent);
+  font-size: 8px;
+  font-style: normal;
+  margin-left: 5px;
+}

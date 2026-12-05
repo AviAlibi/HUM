@@ -1,4 +1,5 @@
-import type { AudioEvent, AudioInstruction } from '../../shared/contracts';
+import type { AudioEvent, AudioInstruction } from '@shared/contracts';
+import { errorMessage } from '@shared/utils/error-message';
 
 let audio = new Audio();
 let playbackId = 0;
@@ -15,7 +16,7 @@ function fail(error: unknown, generation: number): void {
   send({
     type: 'error',
     playbackId: generation,
-    message: `Playback failed: ${error instanceof Error ? error.message : String(error)}`,
+    message: `Playback failed: ${errorMessage(error)}`,
   });
 }
 

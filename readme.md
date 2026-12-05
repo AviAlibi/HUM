@@ -74,9 +74,10 @@ especially AAC/M4A variations.
 - Rebindable global shortcuts, system-tray controls and Stream Deck compatibility.
 - Restore the previous queue and playback position **paused** after restart.
 
-Closing the library window fully quits hum and cancels active downloads.
-You can also use **Quit** in the system tray/menu bar or **Quit hum** in the
-macOS app menu. Hiding the widget or Quick Add does not quit the app.
+Closing the library window only hides it; playback, downloads, the widget and
+the tray keep running. Reopen it from the tray, widget or the app icon. Use
+**Quit** in the system tray/menu bar or **Quit hum** in the macOS app menu to
+fully quit hum, which cancels active downloads.
 
 ### Default shortcuts
 
@@ -121,9 +122,9 @@ Local playback/queue shortcuts stay unchanged. In Quick Add, arrows can move
 from local rows into external rows; Enter selects the highlighted result.
 External songs are metadata-only catalog results, not local audio files.
 In both search views, the default **Download & queue** action calls `handleSongSearch`
-in `src/renderer/src/song-search.ts` with the complete `OnlineSong`. It sends the
+in `src/renderer/src/features/online-songs/handle-song-search.ts` with the complete `OnlineSong`. It sends the
 title, artist and album through the validated `downloadSong` command.
-The downloader in `src/main/song-search.ts`
+The downloader in `src/main/features/downloads/song-downloader.ts`
 uses yt-dlp to select the first result and extract MP3 audio into
 the selected library's `Music` folder. A single persistent toast updates through
 preparation, download percentage, MP3 conversion, metadata reading and artwork
@@ -536,18 +537,18 @@ every 15 seconds while progress events arrive. A crash can lose that last interv
 Deleting a playlist clears its live history reference but retains the recorded
 playlist name. Playback history is stored locally; no analytics are transmitted.
 
-See [architecture](docs/architecture.md), [playlist format](docs/playlists.md) and
+See [code layout](ARCHITECTURE.md), [architecture](docs/architecture.md), [playlist format](docs/playlists.md) and
 [contributing](CONTRIBUTING.md) for extension points, data contracts and workflow.
 
 ### Theme and branding
 
 The warm, dark-only palette lives in
-[`theme.css`](src/renderer/src/theme.css); shared controls use those semantic
-tokens in [`styles.css`](src/renderer/src/styles.css). Per the updated brand
+[`theme.css`](src/renderer/src/styles/theme.css); shared controls use those semantic
+tokens in the [`styles`](src/renderer/src/styles/index.css) partials. Per the updated brand
 direction, selected tabs, search results and toggles use solid honey fills with
 dark text, without edge accents. Controls and count badges use 7px corners;
 keyboard focus outlines remain visible. For branding,
-[`Brand.tsx`](src/renderer/src/Brand.tsx) imports the rounded bee icon
+[`Brand.tsx`](src/renderer/src/shared/components/Brand.tsx) imports the rounded bee icon
 (`bee`) from `@lucide/lab` and renders it with the existing `lucide-react`
 package for the library, widget and quick search. This intentionally replaces
 the original five-bar waveform direction. The main view uses a lighter 1.4

@@ -6,8 +6,8 @@ import {
   type DesktopApi,
   type Track,
 } from '../src/shared/contracts';
-import { PlayerProvider } from '../src/renderer/src/state';
-import '../src/renderer/src/styles.css';
+import { PlayerProvider } from '../src/renderer/src/app/PlayerProvider';
+import '../src/renderer/src/styles/index.css';
 
 export const tracks: Track[] = ['Alpha', 'Bravo', 'Charlie'].map(
   (title, index) => ({
@@ -41,6 +41,7 @@ export function createPlayer(
     playbackId: 1,
     busy: false,
     artworkBusy: false,
+    activeDownloads: 0,
     notices: [],
     ...overrides,
   };
@@ -79,11 +80,11 @@ export function createPlayer(
       state = next;
       for (const listener of listeners) listener(next);
     },
-    mount(component: ReactNode) {
+    mount(component: ReactNode, options: { hideToasts?: boolean } = {}) {
       return cy.window().then((window) => {
         window.desktop = api;
         window.searchFocus = { subscribe: () => () => {} };
-        return mount(<PlayerProvider>{component}</PlayerProvider>);
+        return mount(<PlayerProvider {...options}>{component}</PlayerProvider>);
       });
     },
   };

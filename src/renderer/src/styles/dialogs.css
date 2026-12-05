@@ -1,0 +1,24 @@
+.saved {
+  color: var(--success);
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 8px;
+}
+.modal {
+  width: 510px;
+  max-width: calc(100vw - 40px);
+  max-height: 90vh;
+  color: var(--text);
+  background: var(--surface-raised);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 23px;
+}
+.modal::backdrop {
+  background: var(--backdrop);
+}
+.modal > p {
+  font-size: 12px;
+  color: var(--muted);
+}
