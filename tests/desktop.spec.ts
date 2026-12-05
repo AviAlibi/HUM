@@ -89,8 +89,21 @@ async function selectLibrary(): Promise<void> {
     .getByRole('button', { name: 'Choose directory', exact: true })
     .click();
   await expect(
-    mainWindow.getByRole('button', { name: 'Queue Alpha' }),
+    mainWindow.getByRole('button', { name: 'Play Alpha', exact: true }),
   ).toBeVisible();
+}
+
+async function songAction(
+  title: string,
+  action: 'Add to queue' | 'Edit song' | 'Delete song',
+): Promise<void> {
+  await mainWindow
+    .getByRole('button', { name: `Play ${title}`, exact: true })
+    .click({ button: 'right' });
+  await mainWindow
+    .getByRole('menu', { name: `Actions for ${title}`, exact: true })
+    .getByRole('menuitem', { name: action, exact: true })
+    .click();
 }
 
 async function openQuickSearch(): Promise<void> {
@@ -108,8 +121,8 @@ test('local library, playback, queue, widget, quick search and paused session re
     data,
   );
   await selectLibrary();
-  await mainWindow.getByRole('button', { name: 'Queue Alpha' }).click();
-  await mainWindow.getByRole('button', { name: 'Queue Bravo' }).click();
+  await songAction('Alpha', 'Add to queue');
+  await songAction('Bravo', 'Add to queue');
   await expect(mainWindow.getByTestId('queue-entry')).toHaveCount(2);
   await mainWindow.getByRole('button', { name: 'Play', exact: true }).click();
   await expect(
@@ -210,8 +223,8 @@ test('local library, playback, queue, widget, quick search and paused session re
 
 test('quick search appends to the end of the existing queue', async ({}, testInfo) => {
   await selectLibrary();
-  await mainWindow.getByRole('button', { name: 'Queue Alpha' }).click();
-  await mainWindow.getByRole('button', { name: 'Queue Bravo' }).click();
+  await songAction('Alpha', 'Add to queue');
+  await songAction('Bravo', 'Add to queue');
   const before = await mainWindow.evaluate(() => window.desktop.getState());
   const target = before.tracks.find(
     (track) => !before.upcoming.some((entry) => entry.trackId === track.id),
@@ -349,7 +362,7 @@ test('widget header adds songs and collapse shrinks the native window', async ({
 
 test('creates and edits playlist JSON, copies artwork, queues its songs and deletes only the playlist', async ({}, testInfo) => {
   await selectLibrary();
-  await mainWindow.getByRole('button', { name: 'Queue Charlie' }).click();
+  await songAction('Charlie', 'Add to queue');
   await mainWindow.getByRole('button', { name: /^Playlists/ }).click();
   await mainWindow.getByRole('button', { name: 'New playlist' }).click();
   await mainWindow
@@ -533,7 +546,7 @@ test('hum branding preserves legacy preferences and remains usable at minimum wi
   );
   await launch('CADENCE_DATA_DIR');
   await expect(
-    mainWindow.getByRole('button', { name: 'Queue Alpha' }),
+    mainWindow.getByRole('button', { name: 'Play Alpha', exact: true }),
   ).toBeVisible();
   const state = await mainWindow.evaluate(() => window.desktop.getState());
   expect(state.settings.libraryRoot).toBe(library);
@@ -635,7 +648,7 @@ test('hum branding preserves legacy preferences and remains usable at minimum wi
   });
 
   await expect(
-    mainWindow.getByRole('button', { name: 'Queue Alpha' }),
+    mainWindow.getByRole('button', { name: 'Play Alpha', exact: true }),
   ).toBeVisible();
   expect(
     await mainWindow.evaluate(
@@ -678,10 +691,137 @@ test('hum branding preserves legacy preferences and remains usable at minimum wi
   ).toBe('0s');
 });
 
+test('song rows play directly without changing the queue and align their column headers', async () => {
+  await selectLibrary();
+  const songs = mainWindow.getByRole('list', { name: 'Songs' });
+  await expect(
+    songs.getByRole('listitem').first().getByRole('button'),
+  ).toHaveCount(1);
+  await expect(songs.getByText(/^[123]$/)).toHaveCount(0);
+  await songAction('Bravo', 'Add to queue');
+  await songAction('Charlie', 'Add to queue');
+  await songAction('Bravo', 'Add to queue');
+  const before = await mainWindow.evaluate(() => window.desktop.getState());
+  expect(before.current).toBeNull();
+  const alpha = songs.getByRole('button', { name: 'Play Alpha', exact: true });
+  await alpha.click();
+  await expect
+    .poll(() =>
+      mainWindow.evaluate(async () => (await window.desktop.getState()).status),
+    )
+    .toBe('playing');
+  const after = await mainWindow.evaluate(() => window.desktop.getState());
+  expect(after.upcoming).toEqual(before.upcoming);
+  expect(after.current?.trackId).toBe(
+    before.tracks.find((track) => track.title === 'Alpha')?.id,
+  );
+  await alpha.press('Shift+F10');
+  const menu = mainWindow.getByRole('menu', { name: 'Actions for Alpha' });
+  await expect(menu.getByRole('menuitem')).toHaveCount(3);
+  await expect(
+    menu.getByRole('menuitem', { name: 'Add to queue', exact: true }),
+  ).toBeFocused();
+  await menu.press('ArrowDown');
+  await expect(
+    menu.getByRole('menuitem', { name: 'Edit song', exact: true }),
+  ).toBeFocused();
+  await menu.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(alpha).toBeFocused();
+  await songs
+    .getByRole('button', { name: 'Play Charlie', exact: true })
+    .press('Enter');
+  await expect
+    .poll(() =>
+      mainWindow.evaluate(
+        async () => (await window.desktop.getState()).current?.trackId,
+      ),
+    )
+    .toBe(before.tracks.find((track) => track.title === 'Charlie')?.id);
+  expect(
+    (await mainWindow.evaluate(() => window.desktop.getState())).upcoming,
+  ).toEqual(before.upcoming);
+
+  for (const width of [1280, 900]) {
+    await application.evaluate(({ BrowserWindow }, width) => {
+      const window = BrowserWindow.getAllWindows().find((win) =>
+        win.webContents.getURL().includes('view=library'),
+      );
+      if (!window) throw new Error('Library window did not open.');
+      window.setSize(width, 720);
+    }, width);
+    const heading = mainWindow.locator('.track-table-heading');
+    await expect(heading.getByText('Album', { exact: true })).toBeVisible({
+      visible: width > 1050,
+    });
+    for (const [label, selector] of [
+      ['Track', '.track-copy'],
+      ['Album', '.track-album'],
+      ['Length', '.track-duration'],
+    ] as const) {
+      if (width <= 1050 && label === 'Album') continue;
+      const header = await heading
+        .getByText(label, { exact: true })
+        .boundingBox();
+      const cell = await alpha.locator(selector).boundingBox();
+      if (!header || !cell) throw new Error(`Missing ${label} column.`);
+      expect(
+        label === 'Length' ? header.x + header.width : header.x,
+      ).toBeCloseTo(label === 'Length' ? cell.x + cell.width : cell.x, 0);
+    }
+  }
+});
+
+test('deletes songs from the library and queue after confirmation without deleting audio files', async () => {
+  await selectLibrary();
+  const audio = await readFile(join(library, 'Music', 'Alpha.wav'));
+  await mainWindow
+    .getByRole('button', { name: 'Play Charlie', exact: true })
+    .click();
+  await songAction('Alpha', 'Add to queue');
+  await songAction('Bravo', 'Add to queue');
+  await songAction('Alpha', 'Add to queue');
+  const before = await mainWindow.evaluate(() => window.desktop.getState());
+  const removedId = before.tracks.find((track) => track.title === 'Alpha')!.id;
+  await songAction('Alpha', 'Delete song');
+  const confirmation = mainWindow.getByRole('dialog', { name: 'Delete song?' });
+  await expect(confirmation).toContainText('will not be deleted');
+  await confirmation
+    .getByRole('button', { name: 'Cancel', exact: true })
+    .click();
+  expect(
+    (await mainWindow.evaluate(() => window.desktop.getState())).upcoming,
+  ).toEqual(before.upcoming);
+  await songAction('Alpha', 'Delete song');
+  await confirmation
+    .getByRole('button', { name: 'Delete song', exact: true })
+    .click();
+  await expect(confirmation).toHaveCount(0);
+  await expect(
+    mainWindow.getByRole('list', { name: 'Songs' }).getByRole('listitem'),
+  ).toHaveCount(2);
+  const after = await mainWindow.evaluate(() => window.desktop.getState());
+  expect(after.current).toEqual(before.current);
+  expect(after.playbackId).toBe(before.playbackId);
+  expect(after.upcoming).toEqual(
+    before.upcoming.filter((entry) => entry.trackId !== removedId),
+  );
+  await mainWindow.getByRole('button', { name: 'Rescan', exact: true }).click();
+  await expect(
+    mainWindow.getByRole('button', { name: 'Play Alpha', exact: true }),
+  ).toHaveCount(0);
+  await application.close();
+  await launch();
+  const restored = await mainWindow.evaluate(() => window.desktop.getState());
+  expect(restored.tracks.some((track) => track.id === removedId)).toBe(false);
+  expect(restored.upcoming).toEqual(after.upcoming);
+  expect(await readFile(join(library, 'Music', 'Alpha.wav'))).toEqual(audio);
+});
+
 test('edits song titles and artists from the list without changing files or queue references', async ({}, testInfo) => {
   await selectLibrary();
-  await mainWindow.getByRole('button', { name: 'Queue Alpha' }).click();
-  await mainWindow.getByRole('button', { name: 'Edit Alpha' }).click();
+  await songAction('Alpha', 'Add to queue');
+  await songAction('Alpha', 'Edit song');
   await mainWindow
     .getByRole('textbox', { name: 'Title', exact: true })
     .fill('   ');
@@ -690,9 +830,9 @@ test('edits song titles and artists from the list without changing files or queu
   ).toBeDisabled();
   await mainWindow.getByRole('button', { name: 'Cancel', exact: true }).click();
   await expect(
-    mainWindow.getByRole('button', { name: 'Edit Alpha' }),
+    mainWindow.getByRole('button', { name: 'Play Alpha', exact: true }),
   ).toBeVisible();
-  await mainWindow.getByRole('button', { name: 'Edit Alpha' }).click();
+  await songAction('Alpha', 'Edit song');
   await mainWindow
     .getByRole('textbox', { name: 'Title', exact: true })
     .fill('Night drive');
@@ -714,12 +854,12 @@ test('edits song titles and artists from the list without changing files or queu
   await expect(mainWindow.getByRole('listitem')).toContainText('Night drive');
   await mainWindow.getByRole('button', { name: 'Rescan', exact: true }).click();
   await expect(
-    mainWindow.getByRole('button', { name: 'Edit Night drive' }),
+    mainWindow.getByRole('button', { name: 'Play Night drive', exact: true }),
   ).toBeVisible();
   await application.close();
   await launch();
   await expect(
-    mainWindow.getByRole('button', { name: 'Edit Night drive' }),
+    mainWindow.getByRole('button', { name: 'Play Night drive', exact: true }),
   ).toBeVisible();
   await expect(mainWindow.getByTestId('queue-entry')).toContainText(
     'Example Artist',
@@ -734,8 +874,8 @@ test('edits song titles and artists from the list without changing files or queu
 test('confirms queue clearing in both views without stopping the current track', async ({}, testInfo) => {
   await selectLibrary();
   await mainWindow.getByRole('button', { name: 'Play Alpha' }).click();
-  await mainWindow.getByRole('button', { name: 'Queue Bravo' }).click();
-  await mainWindow.getByRole('button', { name: 'Queue Charlie' }).click();
+  await songAction('Bravo', 'Add to queue');
+  await songAction('Charlie', 'Add to queue');
   const before = await mainWindow.evaluate(() => window.desktop.getState());
   await mainWindow
     .getByRole('button', { name: 'Clear upcoming queue' })
@@ -834,8 +974,8 @@ test('header divider stays below native window controls when restored and maximi
 
 test('loops completed and skipped songs, syncs the widget and restores loop mode paused', async ({}, testInfo) => {
   await selectLibrary();
-  await mainWindow.getByRole('button', { name: 'Queue Alpha' }).click();
-  await mainWindow.getByRole('button', { name: 'Queue Bravo' }).click();
+  await songAction('Alpha', 'Add to queue');
+  await songAction('Bravo', 'Add to queue');
   const loop = mainWindow.getByRole('button', {
     name: 'Loop queue',
     exact: true,

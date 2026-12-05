@@ -387,36 +387,78 @@ nav button span {
   outline: 1px solid var(--focus);
   outline-offset: 1px;
 }
-.track-table-heading {
+.track-table-heading,
+.track-row {
   display: grid;
-  grid-template-columns: 1fr 120px 94px;
+  grid-template-columns: 34px minmax(0, 1fr) 120px 48px;
+  column-gap: 11px;
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--border);
+}
+.track-table-heading {
   font-size: 9px;
   letter-spacing: 1px;
   color: var(--muted);
-  padding: 10px 0 10px 30px;
-  border-bottom: 1px solid var(--border);
+}
+.track-table-heading > span:first-child {
+  grid-column: 2;
+}
+.track-table-heading > span:last-child {
+  text-align: right;
 }
 .track-row {
-  display: flex;
+  width: 100%;
   align-items: center;
-  gap: 11px;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--border);
+  text-align: left;
+  background: transparent;
 }
-.track-row:hover {
+.track-row:hover,
+.track-row[aria-expanded='true'] {
   background: var(--surface-hover);
+}
+.track-row:focus-visible {
+  outline-offset: -2px;
 }
 .track-row.active .track-copy strong {
   color: var(--accent);
 }
-.track-index {
-  width: 17px;
-  flex-shrink: 0;
-  color: var(--muted);
-  font-size: 10px;
-  text-align: center;
-  display: grid;
-  place-items: center;
+.track-artwork {
+  position: relative;
+}
+.current-track-marker {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  box-sizing: content-box;
+  padding: 2px;
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--accent);
+}
+.track-context-menu {
+  position: fixed;
+  z-index: 20;
+  min-width: 180px;
+  padding: 4px;
+  background: var(--surface-raised);
+  border: 1px solid var(--control-border);
+  border-radius: 7px;
+}
+.track-context-menu button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 4px;
+  background: transparent;
+  text-align: left;
+}
+.track-context-menu button:hover,
+.track-context-menu button:focus-visible {
+  background: var(--accent);
+  color: var(--on-accent);
+  outline-offset: -2px;
 }
 .song-art {
   width: 48px;
@@ -459,7 +501,7 @@ nav button span {
 }
 .track-album {
   font-size: 12px;
-  width: 105px;
+  min-width: 0;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -467,11 +509,7 @@ nav button span {
 .track-duration {
   color: var(--text-muted);
   font-size: 11px;
-  width: 28px;
   text-align: right;
-}
-.track-row > .icon-button {
-  padding: 5px;
 }
 .queue-sidebar {
   border-left: 1px solid var(--border);
@@ -1064,8 +1102,9 @@ nav button span {
   .track-album {
     display: none;
   }
-  .track-table-heading {
-    grid-template-columns: 1fr 90px;
+  .track-table-heading,
+  .track-row {
+    grid-template-columns: 34px minmax(0, 1fr) 48px;
   }
   .track-table-heading span:nth-child(2) {
     display: none;
