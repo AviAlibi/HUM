@@ -216,6 +216,7 @@ the latest x64 `signtool.exe`; `SIGNTOOL_PATH` can select an explicit SDK tool.
 Create one exportable self-signed code-signing certificate in Windows PowerShell:
 
 ```powershell
+Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1')
 $cert = New-SelfSignedCertificate -Type CodeSigningCert -Subject 'CN=Hum Code Signing' `
   -CertStoreLocation Cert:\CurrentUser\My -KeyAlgorithm RSA -KeyLength 3072 `
   -HashAlgorithm SHA256 -KeyExportPolicy Exportable -NotAfter (Get-Date).AddYears(3)
@@ -250,9 +251,9 @@ overwritten. Failed builds leave their partial directory for inspection; choose
 a new directory for the next attempt.
 
 The shared signing script selects `Cert:\CurrentUser\My` by thumbprint (not by
-subject or automatic certificate selection). It signs every application EXE
-before archiving, then electron-builder invokes it again after resource edits
-and for the NSIS uninstaller/final installer. Nothing re-signs the installer
+subject or automatic certificate selection). Electron-builder invokes it after resource edits, and an after-sign hook covers
+every application EXE before archiving. Packaging invokes it again for the NSIS
+uninstaller/final installer. Nothing re-signs the installer
 after its blockmap is generated. SHA256 is used for file digests and RFC 3161
 timestamps from `http://timestamp.digicert.com`. The `/sha1` option is only the
 Windows certificate thumbprint selector, not the file digest.

@@ -33,6 +33,6 @@ exports.sign = async function sign(configuration) {
   invokeSigning(['-FilePath', configuration.path]);
 };
 
-exports.afterPack = async function afterPack(context) {
+exports.afterSign = async function afterSign(context) {
   invokeSigning(['-DirectoryPath', context.appOutDir]);
 };
