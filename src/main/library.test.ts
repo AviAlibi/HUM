@@ -34,6 +34,7 @@ afterEach(async () => {
 });
 
 describe('local library', () => {
+  // Cold metadata parsing and repeated disk scans can exceed 5s on hosted Intel Macs.
   it('persists edited titles and artists across scans and reloads without changing audio or IDs', async () => {
     await makeMusic(library.root);
     await library.scan();
@@ -41,10 +42,14 @@ describe('local library', () => {
     const audio = await readFile(
       join(library.musicDirectory, original.relativePath),
     );
-    await library.updateTrackDetails(original.id, {
-      title: '  Renamed song  ',
-      artist: '  First Artist, Second Artist  ',
-    });
+    await library.updateTrackDetails(
+      original.id,
+      {
+        title: '  Renamed song  ',
+        artist: '  First Artist, Second Artist  ',
+      },
+      15_000,
+    );
     const reloaded = new Library(
       library.root,
       (message) => warnings.push(message),
