@@ -3,7 +3,7 @@ param([switch]$Package)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-Import-Module Microsoft.PowerShell.Security -ErrorAction Stop
+Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1') -ErrorAction Stop
 if ($Package -and $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
     throw 'Full import/packaging tests run only on disposable GitHub-hosted Windows runners.'
 }
