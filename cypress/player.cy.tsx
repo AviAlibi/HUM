@@ -62,12 +62,14 @@ describe('local-first online song search', () => {
     cy.get('.online-song').click();
     cy.get('@execute')
       .should('have.been.calledWithExactly', {
-        type: 'openOnlineSong',
-        songId: external.id,
+        type: 'downloadSong',
+        title: external.title,
+        artist: external.artist,
+        album: external.album,
       })
       .and('not.have.been.calledWithMatch', { type: 'append' });
   });
-  it('keeps Quick Add local-first and navigates to an external result without queueing a fake local song', () => {
+  it('keeps Quick Add local-first and downloads an external result without queueing a fake local song', () => {
     cy.clock(0, ['setTimeout', 'clearTimeout']);
     const player = createPlayer();
     player.searchOnlineSongs.resolves({
@@ -87,8 +89,10 @@ describe('local-first online song search', () => {
     cy.get('[aria-label="Search songs"]').type('{enter}');
     cy.get('@execute')
       .should('have.been.calledWithExactly', {
-        type: 'openOnlineSong',
-        songId: external.id,
+        type: 'downloadSong',
+        title: external.title,
+        artist: external.artist,
+        album: external.album,
       })
       .and('have.been.calledWithExactly', { type: 'closeSearch' })
       .and('not.have.been.calledWithMatch', { type: 'append' })
