@@ -2,13 +2,14 @@
 
 **Your music. Your space.**
 
-A local-first Windows music player built with Electron, React and TypeScript.
+A local-first Windows and macOS music player built with Electron, React and TypeScript.
 Your music stays on your computer. No accounts, streaming service or backend
 required.
 
 ## Run locally
 
 Use Node.js 22.12+ (Node 24 LTS recommended) and npm.
+On macOS, use `npm` instead of `npm.cmd` in the commands below.
 
 ```powershell
 npm.cmd ci
@@ -49,22 +50,24 @@ especially AAC/M4A variations.
 - Quick-search popup on the display containing your pointer: type, use arrow keys,
   press Enter to queue, Shift+Enter to play immediately, or Escape to dismiss.
   Open it with the keybind, widget search icon or **+** beside **Loop queue** in the expanded widget.
-- Native Windows window controls in the app header, without a second title bar.
+- Native Windows window controls or macOS traffic lights in the app header,
+  without a second title bar.
 - Rescan progress dialog; Rescan and Import music live below the sidebar tabs.
 - Rebindable global shortcuts, system-tray controls and Stream Deck compatibility.
 - Restore the previous queue and playback position **paused** after restart.
 
 Closing the library window or hiding the widget does not stop playback.
-Use **Quit** in the system tray to exit.
+Use **Quit** in the system tray/menu bar, or **Quit hum** in the macOS app menu,
+to exit. On macOS, clicking hum in the Dock reopens the library window.
 
 ### Default shortcuts
 
-| Action             | Windows binding |
-| ------------------ | --------------- |
-| Play / pause       | Ctrl+Alt+Space  |
-| Skip               | Ctrl+Alt+Right  |
-| Show / hide widget | Ctrl+Alt+W      |
-| Quick search       | Ctrl+Alt+K      |
+| Action             | Windows binding | macOS binding    |
+| ------------------ | --------------- | ---------------- |
+| Play / pause       | Ctrl+Alt+Space  | Cmd+Option+Space |
+| Skip               | Ctrl+Alt+Right  | Cmd+Option+Right |
+| Show / hide widget | Ctrl+Alt+W      | Cmd+Option+W     |
+| Quick search       | Ctrl+Alt+K      | Cmd+Option+K     |
 
 Remove-current, remove-next and clear-queue actions are available in Settings but
 unbound by default. Click a shortcut field to record a combination, then save.
@@ -106,8 +109,9 @@ their saved order, including entries previously marked as suggestions.
 
 The widget toggle is beside **Up next** and the clear button in the main view.
 The integrated title bar keeps Windows' native minimize/maximize/close controls
-and Snap Layout support; the blank header area is draggable. Closing the main
-window still hides it to the tray rather than stopping playback.
+and Snap Layout support; macOS keeps its native traffic lights to the left of the
+branding. The blank header area is draggable. Closing the main window still
+hides it rather than stopping playback.
 
 ### Song actions
 
@@ -132,26 +136,74 @@ npm.cmd run format:check
 npm.cmd run package
 ```
 
-`test:desktop` runs Cypress UI checks in **headless Microsoft Edge**, with results
+`test:desktop` runs Cypress UI checks in **headless Edge on Windows / Chrome on macOS**, with results
 in the terminal and no hum windows appearing on your desktop. It mounts the real
 React UI with a stubbed preload API and synthetic state; it never accesses your
-music library. Edge must be installed. No app or development server needs to be
+music library. The platform's browser must be installed. No app or development server needs to be
 started separately. `test:desktop:open` is the optional graphical Cypress runner.
 
 `test:desktop:native` retains the real Electron/Playwright integration suite.
 Run it explicitly when checking actual playback, IPC, custom media protocols,
 global shortcuts or native window behavior. It builds and opens Electron windows
 using isolated temporary libraries and silent WAV fixtures, so it still needs an
-interactive Windows desktop. Tests close their instances and remove their fixtures.
-The ordinary terminal/CI checks do not run this suite.
+interactive desktop. Tests close their instances and remove their fixtures.
+The ordinary terminal checks do not run this suite. CI additionally runs focused
+packaged-app checks on hosted Windows and Mac desktops, not your own desktop.
 
-`package` produces an unsigned Windows NSIS installer in `release`. Windows may
-show SmartScreen warnings for unsigned builds; signing is a release concern, not
-bypassed by the app. Electron requires its first-run binary download to complete.
+### Installer builds
+
+Supported targets are **Windows x64**, **macOS Apple Silicon (arm64)** and
+**macOS Intel (x64)**. Linux is not supported. Recipients do not need Node.js or npm.
+
+Run `npm run package` on Windows or macOS to build for that computer's OS and
+architecture. Explicit commands are also available:
+
+| Build host        | Command                            | Output under `release`          |
+| ----------------- | ---------------------------------- | ------------------------------- |
+| Windows           | `npm.cmd run package:win -- --x64` | `HUM Setup <version>.exe`       |
+| Apple Silicon Mac | `npm run package:mac -- --arm64`   | `HUM-<version>-macOS-arm64.dmg` |
+| Intel Mac         | `npm run package:mac -- --x64`     | `HUM-<version>-macOS-x64.dmg`   |
+
+Build macOS installers on macOS. Electron's first binary download must complete.
+Windows users run the EXE installer; Mac users open the matching DMG and drag
+`hum.app` into Applications.
+
+To generate all three installers without owning both operating systems, open
+GitHub **Actions > Validate and package desktop app > Run workflow** and select
+the desired branch/tag. After all checks pass, download the `HUM-win-x64`,
+`HUM-mac-arm64` and `HUM-mac-x64` artifacts. Extract the artifact ZIP to obtain the
+EXE/DMG. These build artifacts expire after 14 days; upload installers to a GitHub
+Release for permanent distribution. Pushes and pull requests run the same checks.
+Builds do not automatically publish a Release or configure an update feed.
+
+Before making a new version, update both manifests with
+`npm version patch --no-git-tag-version` (or `minor`), commit, then build.
+
+**Signing:** Windows builds are unsigned unless signing credentials are supplied,
+so SmartScreen can warn. Default macOS builds use an ad-hoc signature for testing,
+not a verified publisher identity or notarization. Downloaded Mac builds may be
+blocked by Gatekeeper; use Developer ID signing **and** notarization for normal
+distribution. Neither the app nor CI disables OS security checks.
+
+For a public macOS build, supply `CSC_LINK` (Developer ID Application P12),
+`CSC_KEY_PASSWORD`, `CSC_NAME` (the certificate's exact identity name), and either
+`APPLE_API_KEY` / `APPLE_API_KEY_ID` / `APPLE_API_ISSUER` or
+`APPLE_ID` / `APPLE_APP_SPECIFIC_PASSWORD` / `APPLE_TEAM_ID` through a secure
+environment. On the Mac build host, override the development identity and require
+signing/notarization:
+
+```sh
+npm run package:mac -- --config.mac.sign.identity="$CSC_NAME" --config.mac.notarize=true --config.forceCodeSigning=true
+```
+
+Keep certificates, keys and passwords out of source control. The ordinary CI
+workflow intentionally does not receive signing secrets or produce notarized
+public releases; that step requires your Apple Developer credentials.
 
 Preferences and per-library queue snapshots live under Electron's user-data
 directory, normally `%APPDATA%\local-music-player` in development and packaged
-builds. Startup errors display the actual location.
+builds, and `~/Library/Application Support/local-music-player` on macOS.
+Startup errors display the actual location.
 `HUM_DATA_DIR` can override it for isolated development/testing. The legacy
 `CADENCE_DATA_DIR` alias remains supported; a non-empty `HUM_DATA_DIR` takes
 precedence when both are set.
@@ -189,13 +241,16 @@ tokens with:
 npm.cmd run icons
 ```
 
-Icon export uses the existing Playwright tooling and headless Microsoft Edge
-on Windows; no extra rasterizer dependency is required.
+Icon export uses the existing Playwright tooling and headless Edge on Windows /
+Chrome on macOS; no extra rasterizer dependency is required. The 1024px
+`hum-mac.png` is converted to the native ICNS icon during macOS packaging.
 The [Lucide license](resources/lucide-license.txt) is retained with exported
 assets and included in packaged builds.
 
 The system tray uses a dedicated transparent 32px `hum-tray.png`, generated from
-the same bee, rather than a scaled-down app-icon tile. Restart the app after
+the same bee, rather than a scaled-down app-icon tile. macOS uses monochrome
+`hum-trayTemplate.png` and its `@2x` Retina counterpart so the menu-bar icon adapts
+to the system appearance. Restart the app after
 regenerating native icons; renderer hot reload does not recreate the tray.
 
 Contrast tests cover normal text (4.5:1) and meaningful controls/focus (3:1).
@@ -223,4 +278,4 @@ or queue migration is needed. Windows distributions use `HUM.exe` and
   JPEG and WebP.
 - Library metadata is indexed in memory and rebuilt on scan; large scans may take
   time. Search results are paged in the library and capped at 50 in quick search.
-- There is no auto-updater or installer signing yet.
+- There is no auto-updater. Public signing/notarization requires publisher credentials.

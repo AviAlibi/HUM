@@ -241,6 +241,10 @@ h3 {
   flex-direction: column;
   gap: 10px;
 }
+.platform-mac .app-titlebar {
+  padding-left: 92px;
+  padding-right: 16px;
+}
 .queue-header-actions {
   display: flex;
   align-items: center;

@@ -592,18 +592,19 @@ test('hum branding preserves legacy preferences and remains usable at minimum wi
   await expect(
     sidebar.getByRole('button', { name: 'Import music', exact: true }),
   ).toBeVisible();
-  expect(
-    await mainWindow.evaluate(() => {
-      if (!('windowControlsOverlay' in navigator)) return false;
-      const overlay = navigator.windowControlsOverlay;
-      return (
-        typeof overlay === 'object' &&
-        overlay !== null &&
-        'visible' in overlay &&
-        overlay.visible === true
-      );
-    }),
-  ).toBe(true);
+  if (process.platform === 'win32')
+    expect(
+      await mainWindow.evaluate(() => {
+        if (!('windowControlsOverlay' in navigator)) return false;
+        const overlay = navigator.windowControlsOverlay;
+        return (
+          typeof overlay === 'object' &&
+          overlay !== null &&
+          'visible' in overlay &&
+          overlay.visible === true
+        );
+      }),
+    ).toBe(true);
   await expect(mainWindow.locator('.brand .wordmark')).toHaveText('hum');
   const selectedTab = mainWindow.getByRole('button', { name: /^All music/ });
   const primaryColors = await mainWindow
@@ -934,6 +935,10 @@ test('shows a scanning modal until a rescan completes', async () => {
 });
 
 test('header divider stays below native window controls when restored and maximized', async () => {
+  test.skip(
+    process.platform !== 'win32',
+    'Windows window controls overlay only.',
+  );
   const nativeWindow = await application.browserWindow(mainWindow);
   for (const maximized of [false, true, false]) {
     await nativeWindow.evaluate((window, maximize) => {
@@ -970,6 +975,64 @@ test('header divider stays below native window controls when restored and maximi
       )
       .toBeGreaterThanOrEqual(0);
   }
+});
+
+test.describe('macOS integration', () => {
+  test.skip(process.platform !== 'darwin', 'macOS native integration only.');
+
+  test('macOS native menu, traffic lights and Dock activation', async () => {
+    expect(await mainWindow.evaluate(() => window.desktop.platform)).toBe(
+      'darwin',
+    );
+    const menu = await application.evaluate(({ Menu }) => {
+      const menu = Menu.getApplicationMenu();
+      if (!menu) throw new Error('macOS application menu is missing.');
+      return {
+        name: menu.items[0]?.label,
+        copy: menu.items.some((item) =>
+          item.submenu?.items.some((child) => child.role === 'copy'),
+        ),
+        quit: menu.items[0]?.submenu?.items.some(
+          (item) => item.role === 'quit',
+        ),
+      };
+    });
+    expect(menu).toEqual({ name: 'hum', copy: true, quit: true });
+
+    const nativeWindow = await application.browserWindow(mainWindow);
+    const controls = await nativeWindow.evaluate((window) =>
+      window.getWindowButtonPosition(),
+    );
+    if (!controls) throw new Error('Native traffic lights are missing.');
+    const brand = await mainWindow
+      .locator('.app-titlebar .brand')
+      .boundingBox();
+    const header = await mainWindow.locator('.app-titlebar').boundingBox();
+    if (!brand || !header) throw new Error('Title bar is missing.');
+    expect(brand.x).toBeGreaterThan(controls.x + 64);
+    expect(header.height).toBeGreaterThan(controls.y + 14);
+
+    await nativeWindow.evaluate((window) => window.minimize());
+    await expect
+      .poll(() => nativeWindow.evaluate((window) => window.isMinimized()))
+      .toBe(true);
+    await application.evaluate(({ app }) => {
+      app.emit('activate');
+    });
+    await expect
+      .poll(() => nativeWindow.evaluate((window) => window.isMinimized()))
+      .toBe(false);
+    await nativeWindow.evaluate((window) => window.close());
+    await expect
+      .poll(() => nativeWindow.evaluate((window) => window.isVisible()))
+      .toBe(false);
+    await application.evaluate(({ app }) => {
+      app.emit('activate');
+    });
+    await expect
+      .poll(() => nativeWindow.evaluate((window) => window.isVisible()))
+      .toBe(true);
+  });
 });
 
 test('loops completed and skipped songs, syncs the widget and restores loop mode paused', async ({}, testInfo) => {
