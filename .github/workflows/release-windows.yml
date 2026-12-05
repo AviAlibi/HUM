@@ -71,10 +71,10 @@ jobs:
         with:
           name: HUM-signed-windows
           path: |
-            release/windows-v*/*.exe
-            release/windows-v*/*.blockmap
-            release/windows-v*/*.cer
-            release/windows-v*/SHA256SUMS.txt
+            release/windows-v${{ steps.version.outputs.version }}/*.exe
+            release/windows-v${{ steps.version.outputs.version }}/*.blockmap
+            release/windows-v${{ steps.version.outputs.version }}/*.cer
+            release/windows-v${{ steps.version.outputs.version }}/SHA256SUMS.txt
           if-no-files-found: error
 
   publish:
