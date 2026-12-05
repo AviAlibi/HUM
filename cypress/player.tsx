@@ -50,11 +50,16 @@ export function createPlayer(
     .stub()
     .as('suggestMetadata')
     .resolves({ cancelled: false, matches: [] });
+  const searchOnlineSongs = cy
+    .stub()
+    .as('searchOnlineSongs')
+    .resolves({ cancelled: false, matches: [] });
   const api: DesktopApi = {
     platform,
     getState: async () => state,
     execute,
     suggestMetadata,
+    searchOnlineSongs,
     onState(listener) {
       listeners.add(listener);
       return () => {
@@ -66,6 +71,7 @@ export function createPlayer(
   return {
     execute,
     suggestMetadata,
+    searchOnlineSongs,
     get state() {
       return state;
     },
