@@ -73,6 +73,7 @@ export const trackDetailsSchema = z.object({
 export const trackMetadataSchema = z.object({
   version: z.literal(1),
   tracks: z.record(z.string().regex(/^[a-f0-9]{64}$/), trackDetailsSchema),
+  removedTrackIds: z.array(z.string().regex(/^[a-f0-9]{64}$/)).default([]),
 });
 export type TrackMetadata = z.infer<typeof trackMetadataSchema>;
 export const playlistSchema = z.object({
@@ -135,6 +136,7 @@ export const commandSchema = z.discriminatedUnion('type', [
     placement: z.enum(['beforeSuggestion', 'end']).optional(),
   }),
   z.object({ type: z.literal('playNow'), trackId: z.string() }),
+  z.object({ type: z.literal('removeTrack'), trackId: z.string() }),
   z.object({ type: z.literal('removeEntry'), entryId: z.uuid() }),
   z.object({
     type: z.literal('moveEntry'),

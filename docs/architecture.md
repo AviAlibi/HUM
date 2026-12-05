@@ -89,6 +89,11 @@ be added behind `Library` if measured collection sizes justify it.
   `track-metadata` user-data subdirectory. `Library` validates them during scans
   and saves edits atomically before publishing updated tracks. Editing display
   metadata never rewrites audio tags, paths or track IDs, or reloads playback.
+- The same metadata file stores `removedTrackIds`, defaulting to an empty list
+  for older files. Song deletion saves this exclusion before updating the index
+  and queue; rescans skip those IDs. It never deletes audio or rewrites playlist
+  JSON. Removing the current song advances without recycling it and preserves
+  playback intent; removing other songs does not reload playback.
 - Settings, playlist, metadata and session schemas have explicit versions. Future changes
   must add migrations rather than silently dropping fields or resetting data.
 

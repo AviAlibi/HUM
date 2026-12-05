@@ -37,7 +37,9 @@ especially AAC/M4A variations.
 ## Features
 
 - Search local songs by title, artist, album or filename.
-- Edit a song's displayed title and artist using its pencil button in the list.
+- Click a song row to play it immediately without changing the upcoming queue.
+- Right-click a song for **Add to queue**, **Edit song** or **Delete song**.
+  Keyboard users can focus a row and press Shift+F10 or the context-menu key.
 - Play/pause, seek, volume and skip.
 - Persistent queue with optional looping, removal and reordering.
 - Create, edit and delete playlists; choose artwork and queue an entire playlist.
@@ -85,6 +87,8 @@ Press the quick-search shortcut again while the popup is focused to hide it.
 - Use **Add to queue** on a playlist card to append its entire contents in
   playlist order, without replacing the queue or interrupting playback.
 - Appending does not interrupt playback or start it automatically.
+- A song row's **Add to queue** action appends at the end. Clicking the row
+  replaces the current song, preserving upcoming entries and loop mode.
 - Quick-search additions go to the very end, after all existing queued songs.
   Enter or clicking a result appends; Shift+Enter still plays now.
 - Clear queue removes upcoming entries and turns looping off, leaving the current
@@ -104,6 +108,19 @@ The widget toggle is beside **Up next** and the clear button in the main view.
 The integrated title bar keeps Windows' native minimize/maximize/close controls
 and Snap Layout support; the blank header area is draggable. Closing the main
 window still hides it to the tray rather than stopping playback.
+
+### Song actions
+
+Song rows have no inline action buttons or row numbers. Click a row (or press
+Enter/Space while focused) to play it. Right-click or press Shift+F10 to open
+its menu; use the arrow keys to navigate and Escape to dismiss.
+
+**Edit song** changes the displayed title and artist without modifying audio
+tags. **Delete song** asks for confirmation, then removes the song from hum and
+all its queue occurrences. This persists across rescans and restarts, separately
+for each library. Audio files and playlist JSON are kept untouched; playlists
+referencing the removed song will report it as unavailable. Deleting the current
+song advances to the next remaining entry, preserving playing/paused intent.
 
 ## Development
 
