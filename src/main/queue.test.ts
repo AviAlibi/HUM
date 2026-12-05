@@ -1,9 +1,114 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PlaybackQueue } from './queue';
 import { randomUUID } from 'node:crypto';
 import { sessionSchema } from '../shared/contracts';
 
+vi.mock('node:crypto', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('node:crypto')>()),
+  randomInt: vi.fn(() => 0),
+}));
+
+const playlistSongs = (...ids: string[]) =>
+  ids.map((trackId, playlistIndex) => ({ trackId, playlistIndex }));
+
 describe('PlaybackQueue', () => {
+  it('starts at the selected occurrence, stops at the end, and loops the entire playlist when enabled', () => {
+    const queue = new PlaybackQueue();
+    queue.append('unrelated');
+    queue.playPlaylist(
+      randomUUID(),
+      playlistSongs('a', 'b', 'a', 'c'),
+      2,
+      false,
+      false,
+    );
+    const selected = queue.current;
+    expect(selected?.trackId).toBe('a');
+    expect(queue.upcoming.map((entry) => entry.trackId)).toEqual(['c']);
+    queue.advance();
+    queue.advance();
+    expect(queue.current).toBeNull();
+
+    queue.playPlaylist(
+      randomUUID(),
+      playlistSongs('a', 'b', 'a', 'c'),
+      2,
+      false,
+      true,
+    );
+    queue.advance();
+    queue.advance();
+    expect(queue.current?.trackId).toBe('a');
+    expect(queue.current?.id).not.toBe(selected?.id);
+    expect(queue.upcoming.map((entry) => entry.trackId)).toEqual([
+      'b',
+      'a',
+      'c',
+    ]);
+    queue.loopQueue = false;
+    for (let index = 0; index < 4; index++) queue.advance();
+    expect(queue.current).toBeNull();
+  });
+
+  it('shuffles remaining occurrences without replacing the current song, and restores playlist order when disabled', () => {
+    const queue = new PlaybackQueue();
+    const id = randomUUID();
+    queue.playPlaylist(id, playlistSongs('a', 'b', 'c', 'd'), 1, true, true);
+    const current = queue.current;
+    expect(current?.trackId).toBe('b');
+    expect(queue.upcoming.map((entry) => entry.trackId)).toEqual([
+      'c',
+      'd',
+      'a',
+    ]);
+    queue.setPlaylistShuffle(id, false);
+    expect(queue.current).toEqual(current);
+    expect(queue.upcoming.map((entry) => entry.trackId)).toEqual([
+      'a',
+      'c',
+      'd',
+    ]);
+    queue.setPlaylistShuffle(id, true);
+    expect(queue.upcoming.map((entry) => entry.trackId)).toEqual([
+      'c',
+      'd',
+      'a',
+    ]);
+    for (let index = 0; index < 4; index++) queue.advance();
+    expect(queue.current?.trackId).toBe('b');
+    expect(queue.upcoming.map((entry) => entry.trackId)).toEqual([
+      'c',
+      'd',
+      'a',
+    ]);
+  });
+
+  it('persists playlist playback and keeps removed or unavailable occurrences out of later loops', () => {
+    const previous = new PlaybackQueue();
+    previous.playPlaylist(
+      randomUUID(),
+      playlistSongs('a', 'b', 'a', 'missing'),
+      1,
+      false,
+      true,
+    );
+    const removed = previous.upcoming[0]!;
+    previous.remove(removed.id);
+    const queue = new PlaybackQueue();
+    queue.restore(
+      sessionSchema.parse(previous.snapshot(5)),
+      new Set(['a', 'b']),
+    );
+    expect(
+      queue.playlistPlayback?.entries.map((entry) => entry.trackId),
+    ).toEqual(['a', 'b']);
+    queue.advance();
+    expect(queue.current?.trackId).toBe('a');
+    expect(queue.upcoming.map((entry) => entry.trackId)).toEqual(['b']);
+    queue.playNow('other');
+    expect(queue.playlistPlayback).toBeNull();
+  });
+
   it('cycles entries in order without merging duplicate songs', () => {
     const queue = new PlaybackQueue();
     queue.append('a');

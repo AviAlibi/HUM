@@ -31,6 +31,7 @@ export function createPlayer(
     current: null,
     upcoming: [],
     loopQueue: false,
+    playlistPlayback: null,
     status: 'idle',
     position: 0,
     duration: 0,

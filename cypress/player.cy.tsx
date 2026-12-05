@@ -253,6 +253,101 @@ describe('quick search', () => {
 });
 
 describe('playlists', () => {
+  it('lists songs outside editing and supports playlist playback, shuffle, loop and current-occurrence controls', () => {
+    const playlist = {
+      version: 1 as const,
+      id: crypto.randomUUID(),
+      name: 'Focus',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      image: null,
+      description: '',
+      tracks: [
+        alpha.relativePath,
+        bravo.relativePath,
+        alpha.relativePath,
+        'missing.wav',
+      ],
+    };
+    const player = createPlayer({ playlists: [playlist] });
+    player.mount(<Playlists />);
+    cy.contains('.playlist-open', 'Focus').click();
+    cy.get(
+      '[role="list"][aria-label="Focus songs"] .playlist-view-song',
+    ).should('have.length', 4);
+    cy.get('[aria-label="Missing: missing.wav"]').should('be.disabled');
+    cy.get('[aria-label="Selected songs"]').should('not.exist');
+    cy.get('[aria-label="Shuffle Focus"]')
+      .click()
+      .should('have.attr', 'aria-pressed', 'true');
+    cy.get('[aria-label="Loop Focus"]')
+      .click()
+      .should('have.attr', 'aria-pressed', 'true');
+    cy.get('[aria-label="Play Alpha from Focus"]').last().click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'playPlaylist',
+      playlistId: playlist.id,
+      startIndex: 2,
+      shuffle: true,
+      loop: true,
+    });
+    const entries = [alpha, bravo, alpha].map((track, playlistIndex) => ({
+      id: crypto.randomUUID(),
+      trackId: track.id,
+      playlistIndex,
+      source: 'manual' as const,
+    }));
+    cy.then(() =>
+      player.publish({
+        ...player.state,
+        playlistPlayback: { playlistId: playlist.id, entries, shuffled: true },
+        current: entries[2]!,
+        status: 'playing',
+        loopQueue: true,
+      }),
+    );
+    cy.get('.playlist-view-song[aria-current="true"]').should('have.length', 1);
+    cy.get('[aria-label="Play Alpha from Focus"]')
+      .last()
+      .should('have.attr', 'aria-current', 'true');
+    cy.then(() =>
+      player.publish({
+        ...player.state,
+        playlistPlayback: {
+          playlistId: playlist.id,
+          entries: entries.slice(1),
+          shuffled: true,
+        },
+      }),
+    );
+    cy.get('[aria-label="Play Alpha from Focus"]')
+      .last()
+      .should('have.attr', 'aria-current', 'true');
+    cy.get('[aria-label="Pause Focus"]').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'togglePlayback',
+    });
+    cy.get('[aria-label="Shuffle Focus"]').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'setPlaylistShuffle',
+      playlistId: playlist.id,
+      enabled: false,
+    });
+    cy.get('[aria-label="Loop Focus"]').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'setLoopQueue',
+      enabled: false,
+    });
+    cy.then(() =>
+      player.execute.rejects(new Error('Cannot play this playlist')),
+    );
+    cy.get('[aria-label="Play Bravo from Focus"]').click();
+    cy.get('dialog [role="alert"]').should(
+      'contain.text',
+      'Cannot play this playlist',
+    );
+  });
+
   it('searches for songs and edits an ordered selection including duplicates and missing songs', () => {
     const playlist = {
       version: 1 as const,
