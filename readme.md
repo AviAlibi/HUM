@@ -18,7 +18,8 @@ npm.cmd run dev
 
 In the app, choose a **parent directory**, then import audio files or put them in
 its `Music` folder and click **Rescan**. Importing copies files; it never moves or
-overwrites the originals.
+overwrites the originals. Choose a writable location, such as a folder in
+Documents, rather than the protected application installation folder.
 
 ```text
 Your chosen directory\
