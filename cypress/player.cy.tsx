@@ -266,6 +266,7 @@ describe('playlists', () => {
     };
     createPlayer({ playlists: [playlist] }).mount(<Playlists />);
     cy.contains('.playlist-open', 'Focus').click();
+    cy.get('[aria-label="Edit Focus"]').click();
     cy.get('[aria-label="Search results"]').should('not.exist');
     cy.get('[aria-label="Selected songs"]').should(
       'contain.text',
@@ -285,6 +286,86 @@ describe('playlists', () => {
       name: playlist.name,
       description: playlist.description,
       tracks: [alpha.relativePath, bravo.relativePath, bravo.relativePath],
+    });
+  });
+
+  it('opens a larger artwork-and-details view, removes the saved badge, and reorders songs by drag or keyboard', () => {
+    const playlist = {
+      version: 1 as const,
+      id: crypto.randomUUID(),
+      name: 'Focus',
+      createdAt: '2026-01-01T00:00:00.000Z',
+      updatedAt: '2026-01-01T00:00:00.000Z',
+      image: 'Playlists/artwork/focus.png',
+      description: 'Music for building things',
+      tracks: [
+        alpha.relativePath,
+        bravo.relativePath,
+        alpha.relativePath,
+        'missing.wav',
+      ],
+    };
+    createPlayer({ playlists: [playlist] }).mount(<Playlists />);
+    cy.get('.playlist-card').should('not.contain.text', 'Saved locally');
+    cy.contains('.playlist-open', 'Focus').click();
+    cy.get('dialog')
+      .should('contain.text', playlist.description)
+      .and('contain.text', '4 songs');
+    cy.get('dialog .playlist-hero img').should(
+      'have.attr',
+      'alt',
+      'Focus artwork',
+    );
+    cy.get('dialog').invoke('width').should('be.greaterThan', 700);
+    cy.get('[aria-label="Edit Focus"]').click();
+    cy.get('.playlist-song-panel').then(($panel) => {
+      cy.get('.playlist-edit-details').then(($details) => {
+        expect($panel[0]!.getBoundingClientRect().right).to.be.lessThan(
+          $details[0]!.getBoundingClientRect().left,
+        );
+      });
+    });
+    const dataTransfer = new DataTransfer();
+    cy.get('[aria-label="Reorder missing.wav"]').trigger('dragstart', {
+      dataTransfer,
+    });
+    cy.get('[aria-label="Selected songs"] .song-picker-row')
+      .first()
+      .trigger('dragover', { dataTransfer })
+      .trigger('drop', { dataTransfer });
+    cy.get('[aria-label="Selected songs"] .song-picker-row')
+      .first()
+      .should('contain.text', 'Missing: missing.wav');
+    cy.get('[aria-label="Reorder Bravo"]')
+      .focus()
+      .trigger('keydown', { key: 'ArrowUp' });
+    cy.get('[aria-label="Reorder Bravo"]').should('be.focused');
+    cy.get('[aria-label="Reorder missing.wav"]')
+      .focus()
+      .trigger('keydown', { key: 'ArrowUp' });
+    cy.viewport(640, 700);
+    cy.get('dialog').then(($dialog) => {
+      expect($dialog[0]!.getBoundingClientRect().width).to.be.at.most(600);
+    });
+    cy.get('.playlist-song-panel').then(($panel) => {
+      cy.get('.playlist-edit-details').then(($details) => {
+        expect($panel[0]!.getBoundingClientRect().bottom).to.be.lessThan(
+          $details[0]!.getBoundingClientRect().top,
+        );
+      });
+    });
+    cy.contains('button', 'Save playlist').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'savePlaylist',
+      id: playlist.id,
+      name: playlist.name,
+      description: playlist.description,
+      tracks: [
+        'missing.wav',
+        bravo.relativePath,
+        alpha.relativePath,
+        alpha.relativePath,
+      ],
     });
   });
 
