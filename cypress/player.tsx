@@ -20,7 +20,10 @@ export const tracks: Track[] = ['Alpha', 'Bravo', 'Charlie'].map(
   }),
 );
 
-export function createPlayer(overrides: Partial<AppState> = {}) {
+export function createPlayer(
+  overrides: Partial<AppState> = {},
+  platform: 'win32' | 'darwin' = 'win32',
+) {
   let state: AppState = {
     settings: settingsSchema.parse({ libraryRoot: 'C:\\hum-ui-test-library' }),
     tracks,
@@ -39,6 +42,7 @@ export function createPlayer(overrides: Partial<AppState> = {}) {
   const listeners = new Set<(state: AppState) => void>();
   const execute = cy.stub().as('execute').resolves();
   const api: DesktopApi = {
+    platform,
     getState: async () => state,
     execute,
     onState(listener) {

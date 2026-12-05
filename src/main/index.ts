@@ -27,6 +27,7 @@ import { mediaResponse } from './media';
 import { resizeWindow } from './window-resize';
 
 const here = dirname(fileURLToPath(import.meta.url));
+const isMac = process.platform === 'darwin';
 const iconPath = join(here, '..', '..', 'resources', 'hum.png');
 const dataDirectory =
   process.env['HUM_DATA_DIR'] || process.env['CADENCE_DATA_DIR'];
@@ -76,7 +77,10 @@ function makeWindow(
     minHeight: role === 'library' ? 620 : 100,
     frame: !floating,
     titleBarStyle: role === 'library' ? 'hidden' : 'default',
-    ...(role === 'library'
+    ...(role === 'library' && isMac
+      ? { trafficLightPosition: { x: 16, y: 19 } }
+      : {}),
+    ...(role === 'library' && process.platform === 'win32'
       ? {
           titleBarOverlay: {
             color: '#1c1b18',
@@ -138,6 +142,7 @@ function makeWindow(
 }
 
 function showLibrary(): void {
+  if (libraryWindow?.isMinimized()) libraryWindow.restore();
   libraryWindow?.show();
   libraryWindow?.focus();
 }
@@ -254,6 +259,30 @@ async function start(): Promise<void> {
     quit: () => app.quit(),
   });
   await controller.initialize();
+  if (isMac) {
+    app.setAboutPanelOptions({ applicationName: 'hum' });
+    Menu.setApplicationMenu(
+      Menu.buildFromTemplate([
+        {
+          label: 'hum',
+          submenu: [
+            { role: 'about' },
+            { type: 'separator' },
+            { role: 'services' },
+            { type: 'separator' },
+            { role: 'hide' },
+            { role: 'hideOthers' },
+            { role: 'unhide' },
+            { type: 'separator' },
+            { role: 'quit', label: 'Quit hum' },
+          ],
+        },
+        { role: 'fileMenu' },
+        { role: 'editMenu' },
+        { role: 'windowMenu' },
+      ]),
+    );
+  }
 
   session.defaultSession.setPermissionRequestHandler(
     (_contents, _permission, callback) => callback(false),
@@ -367,10 +396,17 @@ async function start(): Promise<void> {
   searchWindow.on('blur', () => searchWindow?.hide());
 
   const icon = nativeImage.createFromPath(
-    join(here, '..', '..', 'resources', 'hum-tray.png'),
+    join(
+      here,
+      '..',
+      '..',
+      'resources',
+      isMac ? 'hum-trayTemplate.png' : 'hum-tray.png',
+    ),
   );
   if (icon.isEmpty())
     throw new Error('The hum application icon could not be loaded.');
+  if (isMac) icon.setTemplateImage(true);
   tray = new Tray(icon);
   tray.setToolTip('hum');
   tray.setContextMenu(
@@ -405,6 +441,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', showLibrary);
+  app.on('activate', showLibrary);
   app
     .whenReady()
     .then(start)

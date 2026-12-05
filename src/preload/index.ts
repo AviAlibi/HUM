@@ -31,6 +31,7 @@ if (role === 'audio') {
   contextBridge.exposeInMainWorld('audioEngine', api);
 } else {
   const api: DesktopApi = {
+    platform: process.platform,
     getState: () => ipcRenderer.invoke('app:state'),
     execute: (command) => ipcRenderer.invoke('app:command', command),
     onState: (listener) => {
