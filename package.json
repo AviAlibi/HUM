@@ -10,11 +10,13 @@
   "scripts": {
     "icons": "node scripts/generate-icons.mjs",
     "dev": "electron-vite dev",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p cypress/tsconfig.json",
     "build": "npm run typecheck && electron-vite build",
     "preview": "electron-vite preview",
     "test": "vitest run",
-    "test:desktop": "npm run build && playwright test",
+    "test:desktop": "cypress run --component --browser edge --headless",
+    "test:desktop:open": "cypress open --component --browser edge",
+    "test:desktop:native": "npm run build && playwright test",
     "package": "npm run build && electron-builder --win nsis",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
@@ -33,6 +35,7 @@
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^5.0.0",
+    "cypress": "15.21.2",
     "electron": "^45.6.1",
     "electron-builder": "27.0.0-alpha.16",
     "electron-vite": "^4.0.0",

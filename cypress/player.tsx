@@ -1,0 +1,69 @@
+import type { ReactNode } from 'react';
+import { mount } from 'cypress/react';
+import {
+  settingsSchema,
+  type AppState,
+  type DesktopApi,
+  type Track,
+} from '../src/shared/contracts';
+import { PlayerProvider } from '../src/renderer/src/state';
+import '../src/renderer/src/styles.css';
+
+export const tracks: Track[] = ['Alpha', 'Bravo', 'Charlie'].map(
+  (title, index) => ({
+    id: String(index + 1).repeat(64),
+    relativePath: `${title}.wav`,
+    title,
+    artist: 'Example artist',
+    album: 'Example album',
+    duration: 180 + index,
+  }),
+);
+
+export function createPlayer(overrides: Partial<AppState> = {}) {
+  let state: AppState = {
+    settings: settingsSchema.parse({ libraryRoot: 'C:\\hum-ui-test-library' }),
+    tracks,
+    playlists: [],
+    current: null,
+    upcoming: [],
+    loopQueue: false,
+    status: 'idle',
+    position: 0,
+    duration: 0,
+    playbackId: 1,
+    busy: false,
+    notices: [],
+    ...overrides,
+  };
+  const listeners = new Set<(state: AppState) => void>();
+  const execute = cy.stub().as('execute').resolves();
+  const api: DesktopApi = {
+    getState: async () => state,
+    execute,
+    onState(listener) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    onProgress: () => () => {},
+  };
+  return {
+    execute,
+    get state() {
+      return state;
+    },
+    publish(next: AppState) {
+      state = next;
+      for (const listener of listeners) listener(next);
+    },
+    mount(component: ReactNode) {
+      return cy.window().then((window) => {
+        window.desktop = api;
+        window.searchFocus = { subscribe: () => () => {} };
+        return mount(<PlayerProvider>{component}</PlayerProvider>);
+      });
+    },
+  };
+}

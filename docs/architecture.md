@@ -177,8 +177,12 @@ library. Keep your library in a trusted, user-controlled directory.
 3. Connect it in `Controller.execute`; persist authoritative state as appropriate.
 4. Add a UI control that dispatches the command, not a second implementation.
 5. If useful, add a shortcut action pointing to that same command.
-6. Add focused unit tests for transitions and edge cases. Extend desktop coverage
-   only when renderer/audio/OS integration is part of the behavior.
+6. Add focused Vitest tests for transitions and edge cases. Cypress component
+   tests exercise the real renderer and styles through a stubbed preload
+   contract in headless Edge (`test:desktop`). They do not simulate domain
+   transitions or claim native coverage. Real audio, IPC, protocols and window/
+   shortcut behavior remain in the opt-in Playwright suite
+   (`test:desktop:native`). Only the headless checks run in CI.
 
 No background server, network service or plugin framework is required. Potential
 future work includes metadata caching, scan workers, folder watching, album art,
