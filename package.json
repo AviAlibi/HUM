@@ -60,10 +60,12 @@
     "tar": "^8.1.2"
   },
   "build": {
-    "asarUnpack": [
-      "node_modules/ffmpeg-static/**/*",
-      "node_modules/ytdlp-nodejs/**/*"
-    ],
+    "asar": {
+      "unpack": [
+        "node_modules/ffmpeg-static/**/*",
+        "node_modules/ytdlp-nodejs/**/*"
+      ]
+    },
     "appId": "app.localmusic.player",
     "productName": "hum",
     "executableName": "HUM",
