@@ -198,8 +198,9 @@ Both views accept `onSelectOnlineSong: (song: OnlineSong) => Promise<void>` and
 `onlineActionLabel`, keeping discovery independent of acquisition. The callback
 receives provider ID, title, artist, album, duration and a catalog page URL (not
 audio). Resolution means handling completed; rejection shows an error and keeps
-Quick Add open. Without a callback, `openOnlineSong` builds the canonical Deezer
-track URL in main and opens it externally. External IDs never become local IDs.
+Quick Add open. Without a callback, the renderer sends `downloadSong` with the
+song's title, artist and album, which the main process queues. External IDs
+never become local IDs.
 An authorised retriever must implement its own main-process IPC, acquisition,
 import and any requested queue mutation; no audio downloader is implemented.
 

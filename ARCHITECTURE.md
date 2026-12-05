@@ -129,7 +129,7 @@ renderer/src/
 │   ├── online-songs/  Catalog search hook, result rows, download request
 │   └── settings/      Settings page and shortcut accelerator capture
 ├── shared/
-│   ├── components/  IconButton, Modal, SearchField, EmptyState, Brand, SavedIndicator
+│   ├── components/  IconButton, Modal, SearchField, EmptyState, Brand
 │   ├── hooks/       usePlayer (context consumer used by every feature)
 │   └── utils/       format-time.ts
 └── styles/         index.css imports theme.css, then one partial per UI area
