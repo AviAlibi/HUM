@@ -23,6 +23,7 @@ if (Test-Path -LiteralPath $output) { throw 'Release output already exists. Choo
 $temporary = $null
 $removeMy = $false
 $trustedPaths = @()
+$certificate = $null
 $oldThumbprint = $env:CODE_SIGNING_THUMBPRINT
 $oldOutput = $env:HUM_RELEASE_OUTPUT
 Push-Location $root
@@ -103,11 +104,12 @@ try {
     [IO.File]::WriteAllLines((Join-Path $output 'SHA256SUMS.txt'), [string[]]$checksums, (New-Object Text.UTF8Encoding($false)))
     Write-Output "Verified signed Windows release: $output"
 } finally {
-    foreach ($path in $trustedPaths) {
-        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
-    }
+    if ($certificate) { $certificate.Dispose() }
     if ($removeMy -and (Test-Path -LiteralPath "Cert:\CurrentUser\My\$thumbprint")) {
         Remove-Item -LiteralPath "Cert:\CurrentUser\My\$thumbprint" -DeleteKey -Force
+    }
+    foreach ($path in $trustedPaths) {
+        if (Test-Path -LiteralPath $path) { Remove-Item -LiteralPath $path -Force }
     }
     if ($temporary) {
         $public = Join-Path $temporary 'signer.cer'
