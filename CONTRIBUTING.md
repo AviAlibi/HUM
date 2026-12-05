@@ -30,6 +30,18 @@ Use `npm` rather than `npm.cmd` on platforms without PowerShell execution-policy
 restrictions. Renderer changes hot reload; main/preload changes rebuild through
 electron-vite and may restart the Electron process.
 
+The Windows packaging tool is pinned to `electron-builder@27.0.0-alpha.16`, an
+upstream release removing the vulnerable legacy `glob` dependency chain.
+This is a packaging-only prerelease, not an Electron runtime upgrade. Keep
+`npm audit` enabled and verify a fresh Windows installer with the packaged desktop
+tests when changing this pin. Do not force a modern `glob` onto old callback-based
+ASAR or cleanup consumers.
+Publishing is explicitly disabled in the build configuration: hum has no
+auto-updater, so packaging must not infer an update feed from the GitHub remote.
+The supported legacy NSIS toolset (`toolsets.nsis: "0.0.0"`) preserves the
+previous Windows compiler; newer wrapper bundles misparse quoted output paths
+containing spaces. Revalidate this pin when upstream fixes that regression.
+
 ## Conventions
 
 - Strict TypeScript; narrow unknown values at boundaries instead of using `any`.
@@ -55,15 +67,15 @@ To run the same integration tests against the packaged executable after
 `npm.cmd run package`:
 
 ```powershell
-$env:CADENCE_EXECUTABLE = Join-Path $PWD 'release\win-unpacked\Cadence.exe'
+$env:HUM_EXECUTABLE = Join-Path $PWD 'release\win-unpacked\HUM.exe'
 npx.cmd playwright test
-Remove-Item Env:\CADENCE_EXECUTABLE
+Remove-Item Env:\HUM_EXECUTABLE
 ```
 
 To isolate a development session:
 
 ```powershell
-$env:CADENCE_DATA_DIR = Join-Path $env:TEMP 'cadence-dev-profile'
+$env:HUM_DATA_DIR = Join-Path $env:TEMP 'HUM-dev-profile'
 npm.cmd run dev
 ```
 

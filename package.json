@@ -34,7 +34,7 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^5.0.0",
     "electron": "^45.6.1",
-    "electron-builder": "^26.0.0",
+    "electron-builder": "27.0.0-alpha.16",
     "electron-vite": "^4.0.0",
     "prettier": "^3.0.0",
     "typescript": "latest",
@@ -51,18 +51,15 @@
   "build": {
     "appId": "app.localmusic.player",
     "productName": "hum",
-    "executableName": "Cadence",
-    "artifactName": "Cadence Setup ${version}.${ext}",
+    "executableName": "HUM",
+    "artifactName": "HUM Setup ${version}.${ext}",
+    "publish": null,
+    "toolsets": {
+      "nsis": "0.0.0"
+    },
     "directories": {
       "output": "release"
     },
-    "files": [
-      "out/**/*",
-      "package.json",
-      "resources/hum.png",
-      "resources/hum-tray.png",
-      "resources/lucide-license.txt"
-    ],
     "win": {
       "target": "nsis",
       "icon": "resources/hum.ico"
@@ -71,6 +68,15 @@
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true
+    },
+    "fileOptions": {
+      "files": [
+        "out/**/*",
+        "package.json",
+        "resources/hum.png",
+        "resources/hum-tray.png",
+        "resources/lucide-license.txt"
+      ]
     }
   }
 }
