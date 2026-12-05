@@ -1,0 +1,23 @@
+.empty-state {
+  padding: 60px 15px;
+  text-align: center;
+  max-width: 420px;
+  margin: auto;
+}
+.empty-icon {
+  color: var(--accent);
+  opacity: 0.55;
+  margin-bottom: 18px;
+}
+.empty-state h3 {
+  margin-bottom: 8px;
+}
+.empty-state .muted {
+  font-size: 11px;
+}
+.queue-panel .empty-state {
+  padding: 40px 6px;
+}
+.queue-panel .empty-state h3 {
+  font-size: 12px;
+}

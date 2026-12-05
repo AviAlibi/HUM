@@ -1,0 +1,48 @@
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--control-border);
+  border-radius: 8px;
+}
+@media (max-width: 1050px) {
+  .app-shell {
+    grid-template-columns: 170px minmax(0, 1fr) 245px;
+  }
+  .page-content {
+    padding: 23px 20px;
+  }
+  .page-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+  .track-album {
+    display: none;
+  }
+  .track-table-heading,
+  .track-row {
+    grid-template-columns: 34px minmax(0, 1fr) 48px;
+  }
+  .track-table-heading span:nth-child(2) {
+    display: none;
+  }
+  .queue-sidebar {
+    padding: 23px 13px;
+  }
+  .shortcut-row {
+    flex-wrap: wrap;
+  }
+  .shortcut-row label {
+    flex-basis: 100%;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,15 +1,15 @@
 import { createRoot } from 'react-dom/client';
-import { PlayerProvider } from './state';
-import { Library } from './features/Library';
-import { Widget } from './features/Widget';
-import { QuickSearch } from './features/QuickSearch';
-import './styles.css';
+import { PlayerProvider } from './app/PlayerProvider';
+import { Library } from './windows/Library';
+import { Widget } from './windows/Widget';
+import { QuickSearch } from './windows/QuickSearch';
+import './styles/index.css';
 
 const view = new URLSearchParams(location.search).get('view');
 const root = document.getElementById('root');
 if (!root) throw new Error('Application root not found.');
 createRoot(root).render(
-  <PlayerProvider>
+  <PlayerProvider hideToasts={view === 'widget'}>
     {view === 'widget' ? (
       <Widget />
     ) : view === 'search' ? (

@@ -1,0 +1,86 @@
+.collection-search {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-bottom: 17px;
+}
+.collection-search > .muted {
+  white-space: nowrap;
+  font-size: 10px;
+}
+/* Stays pinned while songs scroll underneath; padding keeps the original 17px gap. */
+.all-music .collection-search {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin-bottom: 0;
+  padding: 10px 0 17px;
+  margin-top: -10px;
+  background: var(--background);
+}
+/* Absorb the page's top padding so the bar starts pinned and never shifts on scroll. */
+.all-music > .collection-search:first-child {
+  margin-top: -25px;
+  padding-top: 25px;
+}
+.search-results-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 0 8px;
+  font-size: 12px;
+}
+.search-results-heading small {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: normal;
+}
+.online-songs {
+  margin-top: 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.online-songs.online-only {
+  margin-top: 0;
+  padding-top: 0;
+  border-top: 0;
+}
+.online-search-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  padding: 10px;
+  font-size: 12px;
+}
+.online-song > svg,
+.online-song > small {
+  flex-shrink: 0;
+}
+.online-song > small {
+  font-size: 10px;
+}
+.search-field {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border: 1px solid var(--control-border);
+  background: var(--surface-raised);
+  border-radius: 8px;
+  padding: 0 12px;
+  color: var(--muted);
+  width: 100%;
+}
+.search-field input {
+  border: none;
+  background: transparent;
+  padding: 11px 0;
+  width: 100%;
+  min-width: 0;
+  outline: none;
+}
+.search-field:focus-within {
+  border-color: var(--focus);
+  outline: 1px solid var(--focus);
+  outline-offset: 1px;
+}
