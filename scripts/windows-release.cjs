@@ -8,6 +8,7 @@ module.exports = {
   ...build,
   directories: { ...build.directories, output: process.env.HUM_RELEASE_OUTPUT },
   forceCodeSigning: true,
+  updateManifest: false,
   afterSign: require('./windows-sign.cjs').afterSign,
   win: {
     ...build.win,
