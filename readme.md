@@ -82,6 +82,11 @@ elevated applications can interfere with shortcuts and overlays. Borderless
 windowed mode is the intended gaming setup. Quick search deliberately takes
 keyboard focus; passive widget updates do not.
 Press the quick-search shortcut again while the popup is focused to hide it.
+Adding a song, pressing Escape, closing the popup, or toggling its shortcut
+returns focus to the previous app/window, preserving that app's text caret and
+selection. Switching apps yourself dismisses Quick Add without stealing focus
+back. Windows and macOS native activation is used; games that prohibit focus
+changes or run on a different desktop may still require manual refocusing.
 
 ### Queue rules
 
