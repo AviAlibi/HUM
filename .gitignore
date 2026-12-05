@@ -10,4 +10,15 @@ cypress/videos/
 cypress/downloads/
 *.log
 .env
+.env.*
+*.pfx
+*.p12
+*.p8
+*.pem
+*.key
+*.pvk
+*.snk
+*.password
+signing-secrets.*
+code-signing-secrets.*
 .DS_Store
