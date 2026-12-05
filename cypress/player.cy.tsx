@@ -524,8 +524,13 @@ describe('online artwork', () => {
       ],
     });
     player.mount(<Library />);
-    cy.get('[aria-label="Play Alpha"]').rightclick();
-    cy.contains('[role="menuitem"]', 'Edit song').click();
+    // The fixed context menu dismisses on scroll, including Cypress auto-scroll.
+    cy.get('[aria-label="Play Alpha"]')
+      .should('be.visible')
+      .rightclick({ scrollBehavior: false });
+    cy.contains('[role="menuitem"]', 'Edit song').click({
+      scrollBehavior: false,
+    });
     cy.contains('dialog button', 'Find artwork online').click();
     cy.get('@execute').should('have.been.calledWithExactly', {
       type: 'findArtwork',
