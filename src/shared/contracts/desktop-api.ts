@@ -39,6 +39,8 @@ export interface AppState {
   playbackId: number;
   busy: boolean;
   artworkBusy: boolean;
+  /** Song downloads that are running or waiting their turn. */
+  activeDownloads: number;
   notices: Notice[];
 }
 export type PlaybackProgress = Pick<

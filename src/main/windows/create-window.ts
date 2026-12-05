@@ -1,4 +1,4 @@
-import { app, BrowserWindow } from 'electron';
+import { BrowserWindow } from 'electron';
 import { join } from 'node:path';
 import {
   devUrl,
@@ -14,14 +14,20 @@ import {
   type WindowRole,
 } from '@main/desktop/desktop-runtime';
 import { closeSearch } from './window-actions';
+import { collapsedWidgetHeight, widgetWidth } from './widget-size';
 
 /** Creates a sandboxed window for one renderer role and wires its safety handlers. */
 export function createWindow(role: WindowRole): BrowserWindow {
   const floating = role === 'widget' || role === 'search';
   const win = new BrowserWindow({
     title: `hum - ${role}`,
-    width: role === 'library' ? 1140 : role === 'search' ? 620 : 390,
-    height: role === 'library' ? 780 : role === 'search' ? 430 : 176,
+    width: role === 'library' ? 1140 : role === 'search' ? 620 : widgetWidth,
+    height:
+      role === 'library'
+        ? 780
+        : role === 'search'
+          ? 430
+          : collapsedWidgetHeight,
     minWidth: role === 'library' ? 850 : 300,
     minHeight: role === 'library' ? 620 : 100,
     frame: !floating,
@@ -75,7 +81,6 @@ export function createWindow(role: WindowRole): BrowserWindow {
     if (!runtime.quitting && role !== 'audio') {
       event.preventDefault();
       if (role === 'search') closeSearch();
-      else if (role === 'library') app.quit();
       else win.hide();
     }
   });

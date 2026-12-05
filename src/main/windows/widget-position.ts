@@ -1,5 +1,6 @@
 import { screen, type BrowserWindow } from 'electron';
 import { controller, observe } from '@main/desktop/desktop-runtime';
+import { collapsedWidgetHeight } from './widget-size';
 
 let savePositionTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -23,7 +24,10 @@ export function placeWidget(widget: BrowserWindow): void {
     Math.round(
       Math.max(
         bounds.y,
-        Math.min(saved?.y ?? bounds.y + 24, bounds.y + bounds.height - 176),
+        Math.min(
+          saved?.y ?? bounds.y + 24,
+          bounds.y + bounds.height - collapsedWidgetHeight,
+        ),
       ),
     ),
   );

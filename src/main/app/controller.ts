@@ -64,6 +64,7 @@ export class Controller implements ControllerContext {
     playbackId: 0,
     busy: false,
     artworkBusy: false,
+    activeDownloads: 0,
     notices: [],
   };
   private downloads: SongDownloadQueue;

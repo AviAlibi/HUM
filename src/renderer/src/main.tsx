@@ -9,7 +9,7 @@ const view = new URLSearchParams(location.search).get('view');
 const root = document.getElementById('root');
 if (!root) throw new Error('Application root not found.');
 createRoot(root).render(
-  <PlayerProvider>
+  <PlayerProvider hideToasts={view === 'widget'}>
     {view === 'widget' ? (
       <Widget />
     ) : view === 'search' ? (

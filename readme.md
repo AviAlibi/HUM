@@ -74,9 +74,10 @@ especially AAC/M4A variations.
 - Rebindable global shortcuts, system-tray controls and Stream Deck compatibility.
 - Restore the previous queue and playback position **paused** after restart.
 
-Closing the library window fully quits hum and cancels active downloads.
-You can also use **Quit** in the system tray/menu bar or **Quit hum** in the
-macOS app menu. Hiding the widget or Quick Add does not quit the app.
+Closing the library window only hides it; playback, downloads, the widget and
+the tray keep running. Reopen it from the tray, widget or the app icon. Use
+**Quit** in the system tray/menu bar or **Quit hum** in the macOS app menu to
+fully quit hum, which cancels active downloads.
 
 ### Default shortcuts
 

@@ -8,6 +8,21 @@
   white-space: nowrap;
   font-size: 10px;
 }
+/* Stays pinned while songs scroll underneath; padding keeps the original 17px gap. */
+.all-music .collection-search {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  margin-bottom: 0;
+  padding: 10px 0 17px;
+  margin-top: -10px;
+  background: var(--background);
+}
+/* Absorb the page's top padding so the bar starts pinned and never shifts on scroll. */
+.all-music > .collection-search:first-child {
+  margin-top: -25px;
+  padding-top: 25px;
+}
 .search-results-heading {
   display: flex;
   align-items: center;

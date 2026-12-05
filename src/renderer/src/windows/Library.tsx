@@ -23,6 +23,7 @@ import { BrandMark, Wordmark } from '@renderer/shared/components/Brand';
 import { EmptyState } from '@renderer/shared/components/EmptyState';
 import { Modal } from '@renderer/shared/components/Modal';
 import { SearchField } from '@renderer/shared/components/SearchField';
+import { useElementHeight } from '@renderer/shared/hooks/useElementHeight';
 import { usePlayer } from '@renderer/shared/hooks/usePlayer';
 import type { OnlineSong } from '@shared/contracts';
 
@@ -38,6 +39,7 @@ export function Library({
   const [limit, setLimit] = useState(100);
   const [scanning, setScanning] = useState(false);
   const [selectingOnline, setSelectingOnline] = useState(false);
+  const [searchBarRef, searchBarHeight] = useElementHeight<HTMLDivElement>();
   const online = useOnlineSongs(page === 'library' ? query : '');
   const selectOnline = async (song: OnlineSong) => {
     if (selectingOnline) return;
@@ -154,7 +156,7 @@ export function Library({
           )}
           {page === 'library' && (
             <>
-              <div className="collection-search">
+              <div className="collection-search" ref={searchBarRef}>
                 <SearchField
                   value={query}
                   onChange={(value) => {
@@ -173,7 +175,10 @@ export function Library({
               )}
               {results.length ? (
                 <>
-                  <div className="track-table-heading">
+                  <div
+                    className="track-table-heading"
+                    style={{ top: searchBarHeight }}
+                  >
                     <span>Track</span>
                     <span>Album</span>
                     <span>Length</span>

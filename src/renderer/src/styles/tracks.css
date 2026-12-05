@@ -17,6 +17,12 @@
 .track-table-heading > span:last-child {
   text-align: right;
 }
+/* Pinned below the search bar; Library sets `top` to the bar's measured height. */
+.all-music .track-table-heading {
+  position: sticky;
+  z-index: 5;
+  background: var(--background);
+}
 .track-row {
   width: 100%;
   align-items: center;

@@ -19,6 +19,7 @@ export class SongDownloadQueue {
   enqueue(command: CommandOf<'downloadSong'>): Promise<void> {
     const noticeId = randomUUID();
     const signal = this.abort.signal;
+    this.setActiveDownloads(1);
     return new Promise<void>((resolve, reject) => {
       const download = this.tail.then(() =>
         downloadAndQueueSong(this.app, command, noticeId, resolve, signal),
@@ -30,8 +31,19 @@ export class SongDownloadQueue {
           this.app.notices.update(noticeId, errorMessage(error), 'error');
           reject(error);
         })
-        .finally(() => this.app.notices.forget(noticeId));
+        .finally(() => {
+          this.app.notices.forget(noticeId);
+          this.setActiveDownloads(-1);
+        });
     });
+  }
+
+  private setActiveDownloads(change: number): void {
+    this.app.state.activeDownloads = Math.max(
+      0,
+      this.app.state.activeDownloads + change,
+    );
+    this.app.publish();
   }
 
   cancelAll(reason: Error): void {
