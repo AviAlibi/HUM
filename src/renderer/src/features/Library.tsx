@@ -149,9 +149,12 @@ export function Library() {
                   <div className="track-table-heading">
                     <span>Track</span>
                     <span>Album</span>
-                    <span>Time</span>
+                    <span>Length</span>
                   </div>
-                  <TrackList tracks={results.slice(0, limit)} />
+                  <TrackList
+                    key={state.settings.libraryRoot}
+                    tracks={results.slice(0, limit)}
+                  />
                   {results.length > limit && (
                     <button
                       className="button secondary load-more"
