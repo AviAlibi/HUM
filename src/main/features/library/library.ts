@@ -62,14 +62,28 @@ export class Library {
   }
 
   async initialize(): Promise<void> {
-    await mkdir(this.root, { recursive: true });
-    for (const name of ['Music', 'Playlists', 'Images', 'logs']) {
-      const directory = join(this.root, name);
-      await mkdir(directory, { recursive: true });
-      // Do not let a redirected child folder silently escape the selected root.
-      containedPath(await realpath(this.root), await realpath(directory));
+    try {
+      await mkdir(this.root, { recursive: true });
+      for (const name of ['Music', 'Playlists', 'Images', 'logs']) {
+        const directory = join(this.root, name);
+        await mkdir(directory, { recursive: true });
+        // Do not let a redirected child folder silently escape the selected root.
+        containedPath(await realpath(this.root), await realpath(directory));
+      }
+      await access(this.root, constants.W_OK);
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        'code' in error &&
+        (error.code === 'EACCES' || error.code === 'EPERM')
+      ) {
+        throw new Error(
+          `Hum cannot access or write to the library folder "${this.root}". Choose a writable parent folder, such as a folder in Documents, rather than Program Files. ${error.message}`,
+          { cause: error },
+        );
+      }
+      throw error;
     }
-    await access(this.root, constants.W_OK);
   }
 
   /** Rescans the whole Music folder, or only `files` when songs were just added. */

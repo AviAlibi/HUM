@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as fs from 'node:fs/promises';
 import {
   mkdtemp,
   mkdir,
@@ -20,6 +21,11 @@ import {
   tinyPng,
 } from '../../../../tests/fixtures';
 import { AppDatabase } from '@main/infrastructure/database/app-database';
+
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs/promises')>();
+  return { ...actual, mkdir: vi.fn(actual.mkdir) };
+});
 
 let temporary: string;
 let library: Library;
@@ -46,6 +52,35 @@ afterEach(async () => {
 
 // These integration tests repeatedly scan files and perform durable SQLite writes.
 describe('local library', { timeout: 15_000 }, () => {
+  it.each(['EPERM', 'EACCES'])(
+    'explains library folder permission failures (%s)',
+    async (code) => {
+      const error = Object.assign(new Error(`${code}: permission denied`), {
+        code,
+      });
+      if (code === 'EPERM')
+        vi.mocked(fs.mkdir).mockResolvedValueOnce(undefined);
+      vi.mocked(fs.mkdir).mockRejectedValueOnce(error);
+      try {
+        await expect(library.initialize()).rejects.toThrow(
+          `Hum cannot access or write to the library folder "${library.root}". Choose a writable parent folder, such as a folder in Documents, rather than Program Files. ${error.message}`,
+        );
+      } finally {
+        vi.mocked(fs.mkdir).mockReset();
+      }
+    },
+  );
+
+  it('preserves unrelated library initialization errors', async () => {
+    const error = Object.assign(new Error('disk full'), { code: 'ENOSPC' });
+    vi.mocked(fs.mkdir).mockRejectedValueOnce(error);
+    try {
+      await expect(library.initialize()).rejects.toBe(error);
+    } finally {
+      vi.mocked(fs.mkdir).mockReset();
+    }
+  });
+
   it('normalizes shared artists, albums and embedded images without rewriting audio during scanning', async () => {
     const paths = ['First.mp3', 'Second.mp3'].map((name) =>
       join(library.musicDirectory, name),
