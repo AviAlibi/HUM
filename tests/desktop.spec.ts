@@ -27,19 +27,26 @@ let mainWindow: Page;
 let temporary: string;
 let library: string;
 let data: string;
+const packagedExecutable =
+  process.env['HUM_EXECUTABLE'] || process.env['CADENCE_EXECUTABLE'];
 
-async function launch(): Promise<void> {
+async function launch(
+  dataVariable: 'HUM_DATA_DIR' | 'CADENCE_DATA_DIR' = 'HUM_DATA_DIR',
+): Promise<void> {
   const env: Record<string, string> = Object.fromEntries(
     Object.entries(process.env).filter(
       (entry): entry is [string, string] => entry[1] !== undefined,
     ),
   );
-  env['CADENCE_DATA_DIR'] = data;
+  delete env['HUM_DATA_DIR'];
+  delete env['CADENCE_DATA_DIR'];
+  env[dataVariable] = data;
+  if (dataVariable === 'HUM_DATA_DIR')
+    env['CADENCE_DATA_DIR'] = join(temporary, 'legacy-profile');
   delete env['ELECTRON_RUN_AS_NODE'];
-  const executablePath = process.env['CADENCE_EXECUTABLE'];
   application = await electron.launch({
-    ...(executablePath
-      ? { executablePath, args: [] }
+    ...(packagedExecutable
+      ? { executablePath: packagedExecutable, args: [] }
       : { args: [join(process.cwd(), 'out', 'main', 'index.js')] }),
     env,
   });
@@ -59,7 +66,7 @@ async function launch(): Promise<void> {
 }
 
 test.beforeEach(async () => {
-  temporary = await mkdtemp(join(tmpdir(), 'cadence-desktop-'));
+  temporary = await mkdtemp(join(tmpdir(), 'HUM-desktop-'));
   library = join(temporary, 'library');
   data = join(temporary, 'data');
   await makeMusic(library);
@@ -97,6 +104,9 @@ async function openQuickSearch(): Promise<void> {
 }
 
 test('local library, playback, queue, widget, quick search and paused session restoration', async ({}, testInfo) => {
+  expect(await application.evaluate(({ app }) => app.getPath('userData'))).toBe(
+    data,
+  );
   await selectLibrary();
   await mainWindow.getByRole('button', { name: 'Queue Alpha' }).click();
   await mainWindow.getByRole('button', { name: 'Queue Bravo' }).click();
@@ -130,25 +140,28 @@ test('local library, playback, queue, widget, quick search and paused session re
     )
     .toBe('paused');
   await mainWindow.getByRole('slider', { name: 'Playback position' }).fill('5');
-  const range = await application.evaluate(
-    async ({ net }, id) => {
-      const response = await net.fetch(`cadence://media/track/${id}`, {
-        headers: { Range: 'bytes=0-43' },
-      });
-      return {
-        status: response.status,
-        contentRange: response.headers.get('content-range'),
-        size: (await response.arrayBuffer()).byteLength,
-      };
-    },
-    (await mainWindow.evaluate(() => window.desktop.getState())).current!
-      .trackId,
-  );
-  expect(range).toEqual({
-    status: 206,
-    contentRange: 'bytes 0-43/480044',
-    size: 44,
-  });
+  const currentId = (await mainWindow.evaluate(() => window.desktop.getState()))
+    .current!.trackId;
+  for (const scheme of ['hum', 'cadence']) {
+    const range = await application.evaluate(
+      async ({ net }, { id, scheme }) => {
+        const response = await net.fetch(`${scheme}://media/track/${id}`, {
+          headers: { Range: 'bytes=0-43' },
+        });
+        return {
+          status: response.status,
+          contentRange: response.headers.get('content-range'),
+          size: (await response.arrayBuffer()).byteLength,
+        };
+      },
+      { id: currentId, scheme },
+    );
+    expect(range).toEqual({
+      status: 206,
+      contentRange: 'bytes 0-43/480044',
+      size: 44,
+    });
+  }
   await expect
     .poll(async () =>
       mainWindow.evaluate(
@@ -478,7 +491,7 @@ test('hum branding preserves legacy preferences and remains usable at minimum wi
       widgetPosition: null,
     }),
   );
-  await launch();
+  await launch('CADENCE_DATA_DIR');
   await expect(
     mainWindow.getByRole('button', { name: 'Queue Alpha' }),
   ).toBeVisible();
@@ -490,7 +503,7 @@ test('hum branding preserves legacy preferences and remains usable at minimum wi
     data: app.getPath('userData'),
   }));
   expect(identity).toEqual({
-    name: process.env['CADENCE_EXECUTABLE'] ? 'local-music-player' : 'Electron',
+    name: packagedExecutable ? 'local-music-player' : 'Electron',
     data,
   });
   await expect(mainWindow).toHaveTitle('hum');

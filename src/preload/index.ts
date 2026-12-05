@@ -8,7 +8,11 @@ import type {
 } from '../shared/contracts';
 
 const role = process.argv
-  .find((argument) => argument.startsWith('--cadence-role='))
+  .find(
+    (argument) =>
+      argument.startsWith('--hum-role=') ||
+      argument.startsWith('--cadence-role='),
+  )
   ?.split('=')[1];
 if (role === 'audio') {
   const api: AudioApi = {

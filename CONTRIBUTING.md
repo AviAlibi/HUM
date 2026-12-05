@@ -72,12 +72,20 @@ npx.cmd playwright test
 Remove-Item Env:\HUM_EXECUTABLE
 ```
 
+`HUM_EXECUTABLE` is preferred; `CADENCE_EXECUTABLE` remains an alias. When both
+are set, the non-empty `HUM_EXECUTABLE` wins. Point either variable at the current
+packaged executable.
+
 To isolate a development session:
 
 ```powershell
 $env:HUM_DATA_DIR = Join-Path $env:TEMP 'HUM-dev-profile'
 npm.cmd run dev
 ```
+
+`CADENCE_DATA_DIR` remains an alias for `HUM_DATA_DIR`; the non-empty `HUM_DATA_DIR`
+takes precedence. Keep the existing user-data directory unless you intentionally
+want an isolated profile.
 
 Only remove that explicitly chosen test profile when cleaning up; never delete
 your music directory as part of a code reset.

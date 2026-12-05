@@ -25,8 +25,8 @@ Your chosen directory\
   Playlists\             User-editable, versioned playlist JSON
     artwork\             Copies of images selected in the app
   logs\
-    HUM.log          Operational events and errors
-    HUM.log.1        Previous log, rotated at approximately 2 MB
+    HUM.log              Operational events and errors
+    HUM.log.1            Previous log, rotated at approximately 2 MB
 ```
 
 MP3, FLAC, WAV, Ogg, Opus, M4A, AAC and WebM files are indexed. Playback depends
@@ -127,7 +127,9 @@ bypassed by the app. Electron requires its first-run binary download to complete
 Preferences and per-library queue snapshots live under Electron's user-data
 directory, normally `%APPDATA%\local-music-player` in development and packaged
 builds. Startup errors display the actual location.
-`HUM_DATA_DIR` can override it for isolated development/testing.
+`HUM_DATA_DIR` can override it for isolated development/testing. The legacy
+`CADENCE_DATA_DIR` alias remains supported; a non-empty `HUM_DATA_DIR` takes
+precedence when both are set.
 Library changes retain separate queue snapshots. Logs go to the selected library;
 bootstrap logging goes to the user-data directory before a library is available.
 
@@ -176,11 +178,15 @@ Current tracks have a play-shaped marker and accessible current-item state;
 errors have an icon as well as color. Color/opacity transitions respect reduced
 motion. Artwork is never recolored or filtered.
 
-The rebrand deliberately retains `local-music-player`, `app.localmusic.player`,
-the `HUM:` media protocol, `HUM_*` environment variables, `HUM.log`,
-and the existing `HUM.exe` / `HUM Setup <version>.exe` distribution
-paths. These are compatibility identifiers, not the displayed product name.
-No library, playlist, preference, shortcut or queue migration is needed.
+Technical names use the lowercase `hum:` media protocol, `HUM_DATA_DIR`,
+`HUM_EXECUTABLE` and `HUM.log`. The old `cadence:` protocol and `CADENCE_*`
+environment variables remain compatibility aliases. Old log files are left
+untouched; new events and rotation use `HUM.log` / `HUM.log.1`.
+
+The package name `local-music-player`, app ID `app.localmusic.player` and existing
+user-data directory remain unchanged. No library, playlist, preference, shortcut
+or queue migration is needed. Windows distributions use `HUM.exe` and
+`HUM Setup <version>.exe`.
 
 ## Current boundaries
 

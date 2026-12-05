@@ -13,7 +13,7 @@ let controller: Controller;
 let instructions: AudioInstruction[];
 let ports: DesktopPorts;
 beforeEach(async () => {
-  temporary = await mkdtemp(join(tmpdir(), 'cadence-controller-'));
+  temporary = await mkdtemp(join(tmpdir(), 'HUM-controller-'));
   root = join(temporary, 'library');
   await makeMusic(root);
   instructions = [];
