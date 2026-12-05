@@ -162,6 +162,11 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('choosePlaylistImage'), playlistId: z.uuid() }),
   z.object({ type: z.literal('deletePlaylist'), playlistId: z.uuid() }),
   z.object({ type: z.literal('appendPlaylist'), playlistId: z.uuid() }),
+  z.object({
+    type: z.literal('addTrackToPlaylist'),
+    playlistId: z.uuid(),
+    trackId: z.string(),
+  }),
   z.object({ type: z.literal('showLibrary') }),
   z.object({ type: z.literal('toggleWidget') }),
   z.object({ type: z.literal('expandWidget'), expanded: z.boolean() }),
