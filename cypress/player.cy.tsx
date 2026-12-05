@@ -2,7 +2,7 @@ import { Library } from '../src/renderer/src/features/Library';
 import { Widget } from '../src/renderer/src/features/Widget';
 import { QuickSearch } from '../src/renderer/src/features/QuickSearch';
 import { Playlists } from '../src/renderer/src/features/Playlists';
-import { QueuePanel } from '../src/renderer/src/components';
+import { QueuePanel, TrackEditor } from '../src/renderer/src/components';
 import { Settings } from '../src/renderer/src/features/Settings';
 import { createPlayer, tracks } from './player';
 import type {
@@ -523,13 +523,7 @@ describe('online artwork', () => {
         },
       ],
     });
-    player.mount(<Library />);
-    cy.get('[aria-label="Play Alpha"]')
-      .focus()
-      .trigger('keydown', { key: 'ContextMenu' });
-    cy.contains('[role="menuitem"]', 'Edit song').click({
-      scrollBehavior: false,
-    });
+    player.mount(<TrackEditor track={alpha} onClose={() => {}} />);
     cy.contains('dialog button', 'Find artwork online').click();
     cy.get('@execute').should('have.been.calledWithExactly', {
       type: 'findArtwork',
