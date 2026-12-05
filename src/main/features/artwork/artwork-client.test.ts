@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  ArtworkClient,
-  validateArtworkPage,
-  type ArtworkFetch,
-} from './artwork-client';
+import { ArtworkClient, type ArtworkFetch } from './artwork-client';
+import { validateArtworkPage } from './deezer-urls';
 import { tinyPng } from '../../../../tests/fixtures';
 
 const image =

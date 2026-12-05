@@ -1,46 +1,25 @@
 import { z } from 'zod';
 import { setTimeout as delay } from 'node:timers/promises';
-import {
-  trackDetailsSchema,
-  recordingKey,
-  type Track,
-  type MetadataSuggestion,
-  type MetadataSuggestionQuery,
-  type OnlineSong,
+import type {
+  MetadataSuggestion,
+  MetadataSuggestionQuery,
+  OnlineSong,
 } from '@shared/contracts';
+import { normalizeText } from '@shared/utils/normalize-text';
+import {
+  deezerAlbumSchema,
+  deezerArtistSchema,
+  deezerErrorSchema,
+  deezerRecordingSchema,
+} from './deezer-schemas';
+import { artworkPage, deezerImageUrl, deezerQueryValue } from './deezer-urls';
+import {
+  bestRecordingMatch,
+  rankSuggestions,
+  toOnlineSongs,
+  type ArtworkTrack,
+} from './deezer-matching';
 
-const recordingSchema = z.object({
-  id: z.number().int().positive(),
-  title: z.string(),
-  title_short: z.string().optional(),
-  title_version: z.string().optional(),
-  duration: z.number().nonnegative(),
-  artist: z.object({
-    id: z.number().int().positive(),
-    name: z.string(),
-  }),
-  album: z.object({
-    id: z.number().int().positive(),
-    title: z.string(),
-    cover_big: z.string().nullable().optional(),
-  }),
-});
-const artistSchema = z.object({
-  id: z.number().int().positive(),
-  name: z.string(),
-});
-const albumSchema = z.object({
-  id: z.number().int().positive(),
-  title: z.string(),
-  artist: artistSchema,
-});
-const errorSchema = z.object({
-  error: z.object({ message: z.string(), code: z.number().optional() }),
-});
-const suggestionDetailsSchema = trackDetailsSchema.pick({
-  artist: true,
-  album: true,
-});
 export interface ArtworkMatch {
   trackId: number;
   albumId: number;
@@ -56,52 +35,11 @@ export type ArtworkFetch = (
   url: URL,
   options: RequestInit,
 ) => Promise<Response>;
-const normalize = (value: string) =>
-  value
-    .normalize('NFKD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replace(/[^\p{L}\p{N}]/gu, '');
-const queryValue = (value: string) =>
-  value.slice(0, 200).replace(/["\\]/g, ' ');
 
-export function artworkPage(
-  kind: 'artist' | 'album' | 'track',
-  id: number,
-): string {
-  return `https://www.deezer.com/${kind}/${id}`;
-}
-export function validateArtworkPage(value: string): string {
-  const url = new URL(value);
-  if (
-    url.protocol !== 'https:' ||
-    url.hostname !== 'www.deezer.com' ||
-    url.username ||
-    url.password ||
-    url.port ||
-    url.search ||
-    url.hash ||
-    !/^\/(artist|album|track)\/[1-9]\d*$/.test(url.pathname)
-  )
-    throw new Error('Invalid artwork provider page.');
-  return url.href;
-}
-function imageUrl(value: string | null | undefined): string | null {
-  if (!value) return null;
-  const url = new URL(value);
-  if (
-    url.protocol !== 'https:' ||
-    url.hostname !== 'cdn-images.dzcdn.net' ||
-    url.username ||
-    url.password ||
-    url.port ||
-    !/^\/images\/cover\/[a-f0-9]+\//i.test(url.pathname)
-  )
-    throw new Error('Deezer returned an unsupported artwork URL.');
-  if (/\/0{32}\//.test(url.pathname)) return null;
-  return url.href;
-}
-
+/**
+ * Rate-limited Deezer client used for artwork, metadata suggestions and online
+ * song search. Requests are serialized at most one per second.
+ */
 export class ArtworkClient {
   private lastRequest = 0;
   private requestGate: Promise<void> = Promise.resolve();
@@ -115,145 +53,78 @@ export class ArtworkClient {
   ) {}
 
   async find(
-    track: Pick<Track, 'title' | 'artist' | 'album' | 'duration'>,
+    track: ArtworkTrack,
     signal: AbortSignal,
   ): Promise<ArtworkMatch | null> {
     if (
-      !normalize(track.title) ||
-      !normalize(track.artist) ||
+      !normalizeText(track.title) ||
+      !normalizeText(track.artist) ||
       track.artist === 'Unknown artist'
     )
       throw new Error('Set the song title and artist before finding artwork.');
     // Advanced field queries can hide valid recordings; match returned tags locally.
     const response = await this.search(
-      `${queryValue(track.artist)} ${queryValue(track.title)}`,
+      `${deezerQueryValue(track.artist)} ${deezerQueryValue(track.title)}`,
       signal,
-      recordingSchema,
+      deezerRecordingSchema,
     );
-    const matches = response
-      .filter((candidate) => {
-        const titleMatches =
-          normalize(candidate.title) === normalize(track.title) ||
-          (normalize(candidate.title_short ?? '') === normalize(track.title) &&
-            (!candidate.title_version ||
-              /^\(?\s*(feat|featuring)\b/i.test(candidate.title_version)));
-        return (
-          titleMatches &&
-          normalize(candidate.artist.name) === normalize(track.artist) &&
-          (!track.album ||
-            normalize(candidate.album.title) === normalize(track.album)) &&
-          (!track.duration ||
-            Math.abs(candidate.duration - track.duration) <=
-              Math.max(5, track.duration * 0.03))
-        );
-      })
-      .sort(
-        (a, b) =>
-          Math.abs(a.duration - track.duration) -
-          Math.abs(b.duration - track.duration),
-      );
-    const match = matches[0];
+    const match = bestRecordingMatch(track, response);
     return match
       ? {
           trackId: match.id,
           albumId: match.album.id,
-          albumImage: imageUrl(match.album.cover_big),
+          albumImage: deezerImageUrl(match.album.cover_big),
         }
       : null;
   }
 
   async suggest(
+    query: MetadataSuggestionQuery,
+    signal: AbortSignal,
+  ): Promise<MetadataSuggestion[]> {
+    return rankSuggestions(query, await this.fetchSuggestions(query, signal));
+  }
+
+  private async fetchSuggestions(
     { field, query }: MetadataSuggestionQuery,
     signal: AbortSignal,
   ): Promise<MetadataSuggestion[]> {
-    const text = queryValue(query);
-    const suggestions: MetadataSuggestion[] =
-      field === 'artist'
-        ? (await this.search(text, signal, artistSchema, '/search/artist')).map(
-            (artist) => ({
-              id: String(artist.id),
-              source: 'deezer',
-              title: '',
-              artist: artist.name,
-              album: '',
-            }),
-          )
-        : field === 'album'
-          ? (await this.search(text, signal, albumSchema, '/search/album')).map(
-              (album) => ({
-                id: String(album.id),
-                source: 'deezer',
-                title: '',
-                artist: album.artist.name,
-                album: album.title,
-              }),
-            )
-          : (await this.search(text, signal, recordingSchema)).map(
-              (recording) => ({
-                id: String(recording.id),
-                source: 'deezer',
-                title: recording.title,
-                artist: recording.artist.name,
-                album: recording.album.title,
-              }),
-            );
-    const seen = new Set<string>();
-    const needle = normalize(query);
-    const matches = suggestions.filter((suggestion) => {
-      const key = JSON.stringify(
-        (field === 'artist'
-          ? [suggestion.artist]
-          : field === 'album'
-            ? [suggestion.album, suggestion.artist]
-            : [suggestion.title, suggestion.artist, suggestion.album]
-        ).map(normalize),
-      );
-      if (
-        seen.has(key) ||
-        !trackDetailsSchema.shape.title.safeParse(suggestion[field]).success ||
-        !suggestionDetailsSchema.safeParse(suggestion).success
-      )
-        return false;
-      seen.add(key);
-      return true;
-    });
-    const direct = matches.filter((match) =>
-      normalize(match[field]).includes(needle),
-    );
-    return (direct.length ? direct : matches).slice(0, 10);
-  }
-
-  async searchSongs(query: string, signal: AbortSignal): Promise<OnlineSong[]> {
-    const recordings = await this.search(
-      queryValue(query),
-      signal,
-      recordingSchema,
-    );
-    const seen = new Set<string>();
-    const matches: OnlineSong[] = [];
-    for (const recording of recordings) {
-      const details = {
+    const text = deezerQueryValue(query);
+    if (field === 'artist')
+      return (
+        await this.search(text, signal, deezerArtistSchema, '/search/artist')
+      ).map((artist) => ({
+        id: String(artist.id),
+        source: 'deezer',
+        title: '',
+        artist: artist.name,
+        album: '',
+      }));
+    if (field === 'album')
+      return (
+        await this.search(text, signal, deezerAlbumSchema, '/search/album')
+      ).map((album) => ({
+        id: String(album.id),
+        source: 'deezer',
+        title: '',
+        artist: album.artist.name,
+        album: album.title,
+      }));
+    return (await this.search(text, signal, deezerRecordingSchema)).map(
+      (recording) => ({
+        id: String(recording.id),
+        source: 'deezer',
         title: recording.title,
         artist: recording.artist.name,
         album: recording.album.title,
-      };
-      const key = recordingKey(details);
-      if (
-        !trackDetailsSchema.safeParse(details).success ||
-        !normalize(details.artist) ||
-        seen.has(key)
-      )
-        continue;
-      seen.add(key);
-      matches.push({
-        ...details,
-        id: recording.id,
-        provider: 'deezer',
-        duration: recording.duration,
-        sourceUrl: artworkPage('track', recording.id),
-      });
-    }
-    return matches;
+      }),
+    );
+  }
+
+  async searchSongs(query: string, signal: AbortSignal): Promise<OnlineSong[]> {
+    return toOnlineSongs(
+      await this.search(deezerQueryValue(query), signal, deezerRecordingSchema),
+    );
   }
 
   private async search<T>(
@@ -268,7 +139,7 @@ export class ArtworkClient {
     const bytes = await this.bytes(url, 1024 * 1024, signal, false);
     const responseSchema = z.union([
       z.object({ data: z.array(schema).max(25) }),
-      errorSchema,
+      deezerErrorSchema,
     ]);
     let response: z.infer<typeof responseSchema>;
     try {
@@ -287,7 +158,7 @@ export class ArtworkClient {
     id: number,
     signal: AbortSignal,
   ): Promise<OnlineImage> {
-    const checked = imageUrl(value);
+    const checked = deezerImageUrl(value);
     if (!checked) throw new Error('Artwork image is unavailable.');
     const data = await this.bytes(
       new URL(checked),

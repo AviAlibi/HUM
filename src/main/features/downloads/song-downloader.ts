@@ -1,70 +1,26 @@
-import { execFile } from 'node:child_process';
 import { mkdtemp, realpath, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
-import { promisify } from 'node:util';
 import ffmpegPath from 'ffmpeg-static';
 import { YtDlp, type Download, type VideoProgress } from 'ytdlp-nodejs';
 import type { OnlineSong } from '@shared/contracts';
-import { containedPath, type Library } from '@main/features/library/library';
-import { errorMessage } from '@shared/utils/error-message';
+import type { Library } from '@main/features/library/library';
+import { containedPath } from '@main/features/library/library-paths';
+import {
+  stopDownload,
+  unpackedBinaryPath,
+  verifyBinary,
+} from './downloader-binaries';
 
-const execFileAsync = promisify(execFile);
+export type DownloadProgress = VideoProgress;
 
-async function verifyBinary(
-  name: string,
-  path: string,
-  versionArgument: string,
-  signal: AbortSignal,
-): Promise<void> {
-  try {
-    await execFileAsync(path, [versionArgument], {
-      windowsHide: true,
-      timeout: 15_000,
-      signal,
-    });
-  } catch (error) {
-    signal.throwIfAborted();
-    throw new Error(
-      `${name} could not run at "${path}": ${errorMessage(error)}`,
-      { cause: error },
-    );
-  }
-}
-
-async function stopDownload(download: Download): Promise<void> {
-  const pid = download.pid;
-  if (!pid) return;
-  if (process.platform === 'win32') {
-    try {
-      await execFileAsync('taskkill', ['/PID', String(pid), '/T', '/F'], {
-        windowsHide: true,
-        timeout: 5000,
-      });
-    } catch (error) {
-      try {
-        process.kill(pid, 0);
-      } catch (statusError) {
-        if (
-          statusError instanceof Error &&
-          'code' in statusError &&
-          statusError.code === 'ESRCH'
-        )
-          return;
-        throw statusError;
-      }
-      throw error;
-    }
-  } else download.kill('SIGKILL');
-}
-
-function unpackedBinaryPath(path: string): string {
-  return path.replace(/([\\/])app\.asar([\\/])/, '$1app.asar.unpacked$2');
-}
-
+/**
+ * Finds the song on YouTube Music (falling back to YouTube search), saves it
+ * as MP3 in the library's Music folder and returns the saved path.
+ */
 export async function downloadSong(
   song: Pick<OnlineSong, 'title' | 'artist'>,
   library: Library,
-  onProgress: (progress: VideoProgress) => void,
+  onProgress: (progress: DownloadProgress) => void,
   signal: AbortSignal,
 ): Promise<string> {
   signal.throwIfAborted();
