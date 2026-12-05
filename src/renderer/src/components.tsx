@@ -421,10 +421,16 @@ function TrackEditor({ track, onClose }: { track: Track; onClose(): void }) {
   const [failed, setFailed] = useState(false);
   const [album, setAlbum] = useState(track.album);
   const [confirmArtwork, setConfirmArtwork] = useState(false);
+  const [lookupRequested, setLookupRequested] = useState(false);
   const liveTrack = state?.tracks.find((item) => item.id === track.id) ?? track;
   const artistId = liveTrack.artistId;
   const albumId = liveTrack.albumId;
+  const onlineImage = state?.images.find(
+    (image) => image.id === liveTrack.imageId && image.provider === 'deezer',
+  );
+  const lookupNotice = state?.notices.at(-1);
   const artworkAction = (command: Command): void => {
+    setLookupRequested(command.type === 'findArtwork');
     clearError();
     setFailed(false);
     setSaving(true);
@@ -539,6 +545,57 @@ function TrackEditor({ track, onClose }: { track: Track; onClose(): void }) {
               >
                 Choose album artwork
               </button>
+            )}
+          </div>
+          <div className="artwork-actions">
+            <button
+              type="button"
+              className="button secondary"
+              disabled={
+                saving ||
+                state?.artworkBusy ||
+                title !== track.title ||
+                artist !==
+                  (track.artist === 'Unknown artist' ? '' : track.artist) ||
+                album !== track.album
+              }
+              onClick={() =>
+                artworkAction({ type: 'findArtwork', trackId: track.id })
+              }
+            >
+              {state?.artworkBusy
+                ? 'Finding artwork...'
+                : 'Find artwork online'}
+            </button>
+            {onlineImage && (
+              <button
+                type="button"
+                className="text-button"
+                onClick={() =>
+                  artworkAction({
+                    type: 'openArtworkSource',
+                    imageId: onlineImage.id,
+                  })
+                }
+              >
+                Artwork from Deezer
+              </button>
+            )}
+          </div>
+          <p className="hint">
+            Online lookup sends the saved title and artist to Deezer. Save
+            changed details before looking up artwork.
+          </p>
+          <div aria-live="polite">
+            {lookupRequested && !failed && lookupNotice && (
+              <p
+                className={
+                  lookupNotice.level === 'error' ? 'form-error' : 'hint'
+                }
+                role={lookupNotice.level === 'error' ? 'alert' : undefined}
+              >
+                {lookupNotice.message}
+              </p>
             )}
           </div>
         </div>

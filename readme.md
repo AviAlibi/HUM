@@ -391,6 +391,38 @@ changing the original. WebP is supported for display, not MP3 embedding. If Wind
 reports that a file is in use, skip it or stop playback before retrying. Do not edit
 the audio externally while artwork is being written.
 
+### Online artwork lookup
+
+In **Settings → Online artwork**, enable **Automatically find missing artwork**
+to enrich your library after loading, importing or rescanning. It is off by
+default. **Find missing artwork now** runs an explicit batch, and **Edit song →
+Find artwork online** searches one song. Lookups use Deezer's public catalog
+without an API key, paid service or streaming account.
+
+Only saved song titles and artist names are sent to Deezer. Audio,
+local paths, playlists and playback history are never uploaded. This does not
+download songs or enable streaming. Matching checks title, artist, known album and
+duration rather than blindly accepting the first search result; unknown artists
+and unmatched songs are left unchanged. Fix tags and retry if a match is missed.
+Save edits before using per-song lookup.
+
+Artist photos and album covers are downloaded into the existing ID-based image
+folders; songs without an album use their own cover. Existing artwork is never
+overwritten, and audio files/tags are not modified. Downloaded images retain
+provider/source links; **Artwork from Deezer** in the song editor opens the source.
+MP3 embedding remains a separate explicit confirmation.
+
+Requests run in the background, at most one per second, with timeouts and size
+limits. Playback and queue controls remain responsive. Cancel in Settings;
+changing libraries or quitting also cancels requests. Unmatched automatic lookups
+are cached for 24 hours unless tags change; explicit lookup bypasses that retry
+cache. Network/provider failures produce visible notices and can be retried.
+Deezer's public endpoints may change and its catalog/artwork remains subject to
+provider terms and copyright. Review [Deezer's API terms](https://developers.deezer.com/api/terms)
+before public distribution; no availability guarantee is implied.
+
+### Application and playback history
+
 `app_sessions` records each app run, including time spent hidden in the tray.
 `playback_logs` references the run, library, song and originating playlist/queue
 occurrence. A play begins on actual audio playback, not merely loading a song;

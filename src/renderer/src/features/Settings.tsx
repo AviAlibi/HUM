@@ -55,8 +55,8 @@ export function Settings() {
           <FolderOpen size={18} /> Music directory
         </h2>
         <p className="muted">
-          Select a parent folder. hum creates Music, Playlists and logs inside
-          it.
+          Select a parent folder. hum creates Music, Playlists, Images and logs
+          inside it.
         </p>
         <code className="directory-path">
           {state.settings.libraryRoot || 'No directory selected'}
@@ -76,6 +76,52 @@ export function Settings() {
           >
             Open in Explorer
           </button>
+        </div>
+        <div className="settings-card">
+          <h2>Online artwork</h2>
+          <p className="muted">
+            Deezer can find artist photos and song/album covers. Lookups send
+            song titles and artist names to Deezer, never audio or local paths.
+            Images are cached in your library; custom artwork and audio files
+            are not changed.
+          </p>
+          <label className="artwork-preference">
+            <input
+              type="checkbox"
+              checked={state.settings.automaticArtwork}
+              onChange={(event) =>
+                void run({
+                  type: 'setAutomaticArtwork',
+                  enabled: event.target.checked,
+                })
+              }
+            />
+            Automatically find missing artwork after imports and scans
+          </label>
+          <div className="button-row">
+            <button
+              className="button secondary"
+              disabled={!state.settings.libraryRoot || state.artworkBusy}
+              onClick={() => void run({ type: 'findArtwork' })}
+            >
+              Find missing artwork now
+            </button>
+            {state.artworkBusy && (
+              <button
+                className="button secondary"
+                onClick={() => void run({ type: 'cancelArtwork' })}
+              >
+                Cancel artwork lookup
+              </button>
+            )}
+          </div>
+          <p className="hint">
+            {state.artworkBusy
+              ? 'Finding artwork in the background...'
+              : state.settings.automaticArtwork
+                ? 'Automatic lookup is enabled. Accurate artist/album tags improve matching.'
+                : 'Automatic lookup is off by default. Accurate artist/album tags improve matching.'}
+          </p>
         </div>
         <p className="hint">
           Only queue entries are removed by player controls. Music files are

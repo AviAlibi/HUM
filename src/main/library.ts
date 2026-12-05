@@ -35,6 +35,7 @@ import { readJson, errorMessage } from './storage';
 import { AppDatabase, type ImageOwner, type ScannedSong } from './database';
 import { z } from 'zod';
 import { withMp3Artwork } from './mp3-artwork';
+import type { OnlineImage } from './artwork';
 
 export const musicExtensions = new Set([
   '.mp3',
@@ -351,6 +352,7 @@ export class Library {
     ownerId: string,
     data: Buffer,
     ownerUpdatedAt?: string,
+    provenance?: Omit<OnlineImage, 'data'>,
   ): Promise<void> {
     if (data.length > 20 * 1024 * 1024)
       throw new Error('Artwork must be smaller than 20 MB.');
@@ -382,6 +384,7 @@ export class Library {
       sha256: createHash('sha256').update(data).digest('hex'),
       createdAt: date,
       updatedAt: date,
+      ...provenance,
     };
     try {
       try {
@@ -410,6 +413,18 @@ export class Library {
   ): Promise<void> {
     await this.storeImage(owner, id, await readFile(source));
     this.refreshTracks();
+  }
+
+  async storeOnlineImage(
+    owner: 'song' | 'artist' | 'album',
+    id: string,
+    image: OnlineImage,
+  ): Promise<boolean> {
+    if (this.database.imageFor(this.libraryId, owner, id)) return false;
+    const { data, ...provenance } = image;
+    await this.storeImage(owner, id, data, undefined, provenance);
+    this.refreshTracks();
+    return true;
   }
 
   async imagePath(id: string): Promise<string> {

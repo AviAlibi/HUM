@@ -40,6 +40,7 @@ export function createPlayer(
     duration: 0,
     playbackId: 1,
     busy: false,
+    artworkBusy: false,
     notices: [],
     ...overrides,
   };
