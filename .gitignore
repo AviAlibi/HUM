@@ -10,4 +10,17 @@ cypress/videos/
 cypress/downloads/
 *.log
 .env
+.env.*
+*.[pP][fF][xX]
+*.[pP]12
+*.[pP]8
+*.[pP][eE][mM]
+*.[kK][eE][yY]
+*.[pP][vV][kK]
+*.[sS][nN][kK]
+*.password
+signing-secrets.*
+code-signing-secrets.*
+CODE_SIGNING_CERT*
+CODE_SIGNING_PASSWORD*
 .DS_Store
