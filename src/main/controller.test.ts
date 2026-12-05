@@ -46,6 +46,81 @@ afterEach(async () => {
 const trackId = (index: number) => controller.state.tracks[index]!.id;
 
 describe('player commands and audio coordination', () => {
+  it('plays from a playlist song, loops the full playlist, and restores its playback context paused', async () => {
+    await controller.dispatch({
+      type: 'savePlaylist',
+      name: 'Focus',
+      description: '',
+      tracks: controller.state.tracks.map((track) => track.relativePath),
+    });
+    const playlist = controller.state.playlists[0]!;
+    await controller.dispatch({ type: 'append', trackId: trackId(0) });
+    await controller.dispatch({
+      type: 'playPlaylist',
+      playlistId: playlist.id,
+      startIndex: 1,
+      loop: true,
+    });
+    expect(controller.queue.current?.trackId).toBe(trackId(1));
+    expect(controller.queue.upcoming.map((entry) => entry.trackId)).toEqual([
+      trackId(2),
+    ]);
+    expect(instructions.at(-1)).toMatchObject({ type: 'load', autoplay: true });
+    for (let index = 0; index < 2; index++) {
+      await controller.audioEvent({
+        type: 'ended',
+        playbackId: controller.state.playbackId,
+      });
+    }
+    expect(controller.queue.current?.trackId).toBe(trackId(0));
+    expect(controller.queue.upcoming.map((entry) => entry.trackId)).toEqual([
+      trackId(1),
+      trackId(2),
+    ]);
+    const generation = controller.state.playbackId;
+    await controller.dispatch({
+      type: 'setPlaylistShuffle',
+      playlistId: playlist.id,
+      enabled: true,
+    });
+    expect(controller.state.playbackId).toBe(generation);
+    expect(controller.snapshot().playlistPlayback?.shuffled).toBe(true);
+    await controller.shutdown();
+    const restored = new Controller(join(temporary, 'data'), ports);
+    await restored.initialize();
+    expect(restored.state.status).toBe('paused');
+    expect(restored.snapshot().playlistPlayback?.playlistId).toBe(playlist.id);
+    expect(restored.queue.loopQueue).toBe(true);
+  });
+
+  it('skips unavailable playlist songs but rejects an unavailable selected occurrence without changing playback', async () => {
+    await controller.dispatch({
+      type: 'savePlaylist',
+      name: 'Partial',
+      description: '',
+      tracks: ['missing.wav', controller.state.tracks[0]!.relativePath],
+    });
+    const playlistId = controller.state.playlists[0]!.id;
+    await controller.dispatch({
+      type: 'playPlaylist',
+      playlistId,
+      startIndex: 1,
+    });
+    expect(controller.queue.current?.trackId).toBe(trackId(0));
+    expect(controller.state.notices.at(-1)?.message).toContain(
+      'Skipped 1 missing',
+    );
+    const current = controller.queue.current;
+    await expect(
+      controller.dispatch({ type: 'playPlaylist', playlistId, startIndex: 0 }),
+    ).rejects.toThrow('Playlist song not found');
+    expect(controller.queue.current).toEqual(current);
+    await expect(
+      controller.dispatch({ type: 'playPlaylist', playlistId, startIndex: 50 }),
+    ).rejects.toThrow('Playlist song not found');
+    expect(controller.queue.current).toEqual(current);
+  });
+
   it('plays a selected song without changing upcoming entries or loop mode', async () => {
     const [a, b, c] = [trackId(0), trackId(1), trackId(2)];
     await controller.dispatch({ type: 'playNow', trackId: a });

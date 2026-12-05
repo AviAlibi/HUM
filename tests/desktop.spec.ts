@@ -528,6 +528,9 @@ test('creates and edits playlist JSON, copies artwork, queues its songs and dele
     .toMatchObject({ tracks: ['Alpha.wav', 'Bravo.wav', 'Charlie.wav'] });
   await mainWindow.getByRole('button', { name: /^Playlists/ }).click();
   await mainWindow.getByRole('button', { name: 'Focus', exact: true }).click();
+  await mainWindow
+    .getByRole('button', { name: 'Edit Focus', exact: true })
+    .click();
   const editor = mainWindow.getByRole('dialog', { name: 'Edit playlist' });
   await editor.click({ position: { x: 5, y: 5 } });
   await expect(editor).toBeVisible();
@@ -542,6 +545,9 @@ test('creates and edits playlist JSON, copies artwork, queues its songs and dele
   await expect(editor).toHaveCount(0);
 
   await mainWindow.getByRole('button', { name: 'Focus', exact: true }).click();
+  await mainWindow
+    .getByRole('button', { name: 'Edit Focus', exact: true })
+    .click();
   await mainWindow
     .getByRole('textbox', { name: 'Name', exact: true })
     .fill('Deep focus');
@@ -565,6 +571,9 @@ test('creates and edits playlist JSON, copies artwork, queues its songs and dele
   }, cover);
   await mainWindow
     .getByRole('button', { name: 'Deep focus', exact: true })
+    .click();
+  await mainWindow
+    .getByRole('button', { name: 'Edit Deep focus', exact: true })
     .click();
   await mainWindow
     .getByRole('button', { name: 'Change artwork for Deep focus' })

@@ -44,6 +44,17 @@ especially AAC/M4A variations.
 - Play/pause, seek, volume and skip.
 - Persistent queue with optional looping, removal and reordering.
 - Create, edit and delete playlists; choose artwork and queue an entire playlist.
+  Open a playlist card for its artwork, name and description, then Edit or Delete.
+  Its song list is playable without entering the editor. Click a song to start
+  there, or use Play/Pause, Shuffle and Loop. Starting playlist playback replaces
+  Up next; the card's Add to queue action still appends without interrupting it.
+  Without Loop, playback stops at the end. Loop restarts the full playlist
+  (including songs before the one you clicked); Shuffle randomizes remaining songs
+  and each new loop without interrupting the current song. Missing songs are
+  shown as unavailable and skipped with a notice. Playlist playback and its
+  loop/shuffle settings restore paused after restart.
+  The larger editor keeps selected songs on the left: drag their handles to
+  reorder, or focus a handle and use Up/Down. Changes are saved with Save playlist.
 - Movable, always-on-top widget with expandable queue controls.
 - Smooth native expand/collapse, respecting the system's reduced-motion setting.
 - An **Up next** flash during the last 12 seconds of playback.

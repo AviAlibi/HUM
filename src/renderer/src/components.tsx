@@ -844,11 +844,13 @@ export function Modal({
   children,
   onClose,
   closeOnBackdrop = false,
+  className = '',
 }: {
   title: string;
   children: ReactNode;
   onClose?: () => void;
   closeOnBackdrop?: boolean;
+  className?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const backdropPressed = useRef(false);
@@ -873,7 +875,7 @@ export function Modal({
   return (
     <dialog
       ref={ref}
-      className="modal"
+      className={`modal ${className}`.trim()}
       aria-labelledby={titleId}
       onPointerDown={(event) => {
         backdropPressed.current = closeOnBackdrop && isBackdrop(event);
