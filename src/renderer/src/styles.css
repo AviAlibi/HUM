@@ -941,8 +941,62 @@ nav button span {
 }
 .playlist-modal-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: 10px;
   margin-top: 18px;
+}
+.playlist-modal-actions .active {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+.playlist-view-songs {
+  max-height: 340px;
+  overflow-y: auto;
+  margin-top: 18px;
+}
+.playlist-song-heading,
+.playlist-view-song {
+  display: grid;
+  grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr) 55px;
+  gap: 16px;
+  padding: 10px 12px;
+  text-align: left;
+  font-size: 12px;
+}
+.playlist-song-heading {
+  border-bottom: 1px solid var(--border);
+}
+.playlist-view-song {
+  width: 100%;
+  background: transparent;
+  border-bottom: 1px solid var(--border);
+  align-items: center;
+}
+.playlist-view-song:hover,
+.playlist-view-song:focus-visible {
+  background: var(--surface-hover);
+}
+.playlist-view-song.current {
+  color: var(--accent);
+}
+.playlist-view-song > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.playlist-view-song > span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.playlist-view-song small {
+  display: block;
+  color: var(--muted);
+  font-size: 10px;
+  margin-top: 3px;
+}
+.playlist-view-song > span:last-child,
+.playlist-song-heading > span:last-child {
+  text-align: right;
 }
 .playlist-editor-layout {
   display: grid;

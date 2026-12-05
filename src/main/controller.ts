@@ -41,6 +41,7 @@ export class Controller {
   shortcuts: ShortcutManager | null = null;
   state: AppState = {
     loopQueue: false,
+    playlistPlayback: null,
     settings: settingsSchema.parse({}),
     tracks: [],
     playlists: [],
@@ -86,6 +87,7 @@ export class Controller {
     return {
       ...this.state,
       loopQueue: this.queue.loopQueue,
+      playlistPlayback: this.queue.playlistPlayback,
       current: this.queue.current,
       upcoming: [...this.queue.upcoming],
     };
@@ -190,6 +192,7 @@ export class Controller {
       this.queue.current = null;
       this.queue.upcoming = [];
       this.queue.loopQueue = false;
+      this.queue.playlistPlayback = null;
       if (session) {
         const missing = this.queue.restore(
           session,
@@ -320,6 +323,9 @@ export class Controller {
         this.queue.upcoming = this.queue.upcoming.filter(
           (entry) => entry.trackId !== command.trackId,
         );
+        this.queue.removePlaylistEntries(
+          (entry) => entry.trackId !== command.trackId,
+        );
         if (this.queue.current?.trackId === command.trackId) {
           const autoplay = this.desiredPlaying;
           this.queue.advance(false);
@@ -372,11 +378,16 @@ export class Controller {
         await this.loadCurrent(true);
         break;
       case 'removeCurrent':
+        if (this.queue.current) {
+          const id = this.queue.current.id;
+          this.queue.removePlaylistEntries((entry) => entry.id !== id);
+        }
         this.queue.advance(false);
         await this.loadCurrent(true);
         break;
       case 'removeNext':
-        this.queue.upcoming.shift();
+        if (this.queue.upcoming[0])
+          this.queue.remove(this.queue.upcoming[0].id);
         break;
       case 'removeEntry':
         this.queue.remove(command.entryId);
@@ -386,6 +397,7 @@ export class Controller {
         break;
       case 'clearQueue':
         this.queue.upcoming = [];
+        this.queue.playlistPlayback = null;
         this.queue.loopQueue = false;
         break;
       case 'setLoopQueue':
@@ -471,6 +483,48 @@ export class Controller {
         for (const id of ids) if (id) this.queue.append(id, 'end');
         break;
       }
+      case 'playPlaylist': {
+        const library = this.requireLibrary();
+        const playlist = this.playlist(command.playlistId);
+        const byPath = new Map(
+          library.tracks.map((track) => [track.relativePath, track.id]),
+        );
+        if (
+          command.startIndex !== undefined &&
+          !byPath.has(playlist.tracks[command.startIndex] ?? '')
+        ) {
+          throw new Error(
+            'Playlist song not found. Edit the playlist or rescan the library.',
+          );
+        }
+        const songs = playlist.tracks.flatMap((path, playlistIndex) => {
+          const id = byPath.get(path);
+          return id ? [{ trackId: id, playlistIndex }] : [];
+        });
+        const startIndex =
+          command.startIndex === undefined
+            ? undefined
+            : songs.findIndex(
+                (song) => song.playlistIndex === command.startIndex,
+              );
+        this.queue.playPlaylist(
+          playlist.id,
+          songs,
+          startIndex,
+          command.shuffle ?? false,
+          command.loop ?? false,
+        );
+        await this.loadCurrent(true);
+        if (songs.length < playlist.tracks.length)
+          this.notice(
+            `Skipped ${playlist.tracks.length - songs.length} missing song(s) in the playlist.`,
+            'error',
+          );
+        break;
+      }
+      case 'setPlaylistShuffle':
+        this.queue.setPlaylistShuffle(command.playlistId, command.enabled);
+        break;
       case 'showLibrary':
         this.ports.showLibrary();
         return;
