@@ -1,12 +1,14 @@
 import {
   useEffect,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
   type ButtonHTMLAttributes,
   type ReactNode,
   type CSSProperties,
 } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ArrowDown,
   AlertCircle,
@@ -473,64 +475,258 @@ function TrackEditor({ track, onClose }: { track: Track; onClose(): void }) {
   );
 }
 
+function TrackMenu({
+  track,
+  x,
+  y,
+  onClose,
+  onSelect,
+}: {
+  track: Track;
+  x: number;
+  y: number;
+  onClose(restoreFocus?: boolean): void;
+  onSelect(action: 'append' | 'edit' | 'delete'): void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const bounds = element.getBoundingClientRect();
+    element.style.left = `${Math.max(8, Math.min(x, window.innerWidth - bounds.width - 8))}px`;
+    element.style.top = `${Math.max(8, Math.min(y, window.innerHeight - bounds.height - 8))}px`;
+    element
+      .querySelector<HTMLButtonElement>('button')
+      ?.focus({ preventScroll: true });
+  }, [x, y]);
+  useEffect(() => {
+    const outside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !ref.current?.contains(event.target))
+        onClose(false);
+    };
+    const dismiss = () => onClose(false);
+    document.addEventListener('pointerdown', outside);
+    window.addEventListener('blur', dismiss);
+    window.addEventListener('resize', dismiss);
+    window.addEventListener('scroll', dismiss, true);
+    return () => {
+      document.removeEventListener('pointerdown', outside);
+      window.removeEventListener('blur', dismiss);
+      window.removeEventListener('resize', dismiss);
+      window.removeEventListener('scroll', dismiss, true);
+    };
+  }, [onClose]);
+  return createPortal(
+    <div
+      ref={ref}
+      role="menu"
+      aria-label={`Actions for ${track.title}`}
+      className="track-context-menu"
+      style={{ left: x, top: y }}
+      onContextMenu={(event) => event.preventDefault()}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' || event.key === 'Tab') {
+          if (event.key === 'Escape') event.preventDefault();
+          event.stopPropagation();
+          onClose();
+          return;
+        }
+        const items = Array.from(
+          event.currentTarget.querySelectorAll<HTMLButtonElement>('button'),
+        );
+        const index = items.findIndex(
+          (item) => item === document.activeElement,
+        );
+        const next =
+          event.key === 'ArrowDown'
+            ? (index + 1) % items.length
+            : event.key === 'ArrowUp'
+              ? (index - 1 + items.length) % items.length
+              : event.key === 'Home'
+                ? 0
+                : event.key === 'End'
+                  ? items.length - 1
+                  : null;
+        if (next !== null) {
+          event.preventDefault();
+          items[next]?.focus();
+        }
+      }}
+    >
+      <button role="menuitem" onClick={() => onSelect('append')}>
+        <Plus size={16} /> Add to queue
+      </button>
+      <button role="menuitem" onClick={() => onSelect('edit')}>
+        <Pencil size={16} /> Edit song
+      </button>
+      <button role="menuitem" onClick={() => onSelect('delete')}>
+        <Trash2 size={16} /> Delete song
+      </button>
+    </div>,
+    document.body,
+  );
+}
+
+function TrackRemoval({ track, onClose }: { track: Track; onClose(): void }) {
+  const { run, error, clearError } = usePlayer();
+  const [removing, setRemoving] = useState(false);
+  const [failed, setFailed] = useState(false);
+  return (
+    <Modal title="Delete song?" {...(removing ? {} : { onClose })}>
+      <p>
+        Remove “{track.title}” from hum and its queue? Your audio file and
+        playlist files will not be deleted. The song will stay removed after
+        rescanning.
+      </p>
+      {failed && (
+        <p className="form-error" role="alert">
+          {error || 'Could not remove song.'}
+        </p>
+      )}
+      <div className="form-footer">
+        <button
+          className="button secondary"
+          disabled={removing}
+          onClick={onClose}
+        >
+          Cancel
+        </button>
+        <button
+          className="button danger"
+          disabled={removing}
+          onClick={() => {
+            clearError();
+            setFailed(false);
+            setRemoving(true);
+            void run({ type: 'removeTrack', trackId: track.id }).then(
+              (success) => {
+                setRemoving(false);
+                if (success) onClose();
+                else setFailed(true);
+              },
+            );
+          }}
+        >
+          {removing ? 'Removing...' : 'Delete song'}
+        </button>
+      </div>
+    </Modal>
+  );
+}
+
 export function TrackList({ tracks }: { tracks: Track[] }) {
   const { state, run } = usePlayer();
   const [editing, setEditing] = useState<Track | null>(null);
+  const [removing, setRemoving] = useState<Track | null>(null);
+  const [menu, setMenu] = useState<{
+    track: Track;
+    x: number;
+    y: number;
+  } | null>(null);
+  const menuTarget = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (menu && !tracks.some((track) => track.id === menu.track.id))
+      setMenu(null);
+  }, [tracks, menu]);
+  const closeMenu = (restoreFocus = true) => {
+    setMenu(null);
+    if (restoreFocus) menuTarget.current?.focus({ preventScroll: true });
+  };
+  const openMenu = (
+    track: Track,
+    target: HTMLButtonElement,
+    x?: number,
+    y?: number,
+  ) => {
+    target.focus({ preventScroll: true });
+    menuTarget.current = target;
+    const bounds = target.getBoundingClientRect();
+    setMenu({ track, x: x ?? bounds.left, y: y ?? bounds.bottom });
+  };
   return (
     <>
       <div className="track-list" role="list" aria-label="Songs">
-        {tracks.map((track, index) => (
-          <div
-            className={`track-row ${state?.current?.trackId === track.id ? 'active' : ''}`}
-            role="listitem"
-            aria-current={
-              state?.current?.trackId === track.id ? 'true' : undefined
-            }
-            key={track.id}
-          >
-            <span className="track-index">
-              {state?.current?.trackId === track.id ? (
-                <Play
-                  size={12}
-                  fill="currentColor"
-                  aria-label="Current track"
-                />
-              ) : (
-                index + 1
-              )}
-            </span>
-            <SongArt track={track} small />
-            <div className="track-copy">
-              <strong>{track.title}</strong>
-              <span>{track.artist}</span>
-            </div>
-            <span className="track-album muted">
-              {track.album || 'No album'}
-            </span>
-            <span className="track-duration">{formatTime(track.duration)}</span>
-            <IconButton
-              label={`Play ${track.title}`}
-              onClick={() => void run({ type: 'playNow', trackId: track.id })}
+        {tracks.map((track) => (
+          <div role="listitem" key={track.id}>
+            <button
+              type="button"
+              className={`track-row ${state?.current?.trackId === track.id ? 'active' : ''}`}
+              aria-label={`Play ${track.title}`}
+              aria-haspopup="menu"
+              aria-expanded={menu?.track.id === track.id}
+              aria-current={
+                state?.current?.trackId === track.id ? 'true' : undefined
+              }
+              onClick={() => {
+                closeMenu(false);
+                void run({ type: 'playNow', trackId: track.id });
+              }}
+              onContextMenu={(event) => {
+                event.preventDefault();
+                openMenu(
+                  track,
+                  event.currentTarget,
+                  event.clientX || undefined,
+                  event.clientY || undefined,
+                );
+              }}
+              onKeyDown={(event) => {
+                if (
+                  event.key === 'ContextMenu' ||
+                  (event.shiftKey && event.key === 'F10')
+                ) {
+                  event.preventDefault();
+                  openMenu(track, event.currentTarget);
+                }
+              }}
             >
-              <Play size={16} />
-            </IconButton>
-            <IconButton
-              label={`Queue ${track.title}`}
-              onClick={() => void run({ type: 'append', trackId: track.id })}
-            >
-              <Plus size={17} />
-            </IconButton>
-            <IconButton
-              label={`Edit ${track.title}`}
-              onClick={() => setEditing(track)}
-            >
-              <Pencil size={15} />
-            </IconButton>
+              <span className="track-artwork">
+                <SongArt track={track} small />
+                {state?.current?.trackId === track.id && (
+                  <Play
+                    className="current-track-marker"
+                    size={12}
+                    fill="currentColor"
+                    aria-label="Current track"
+                  />
+                )}
+              </span>
+              <span className="track-copy">
+                <strong>{track.title}</strong>
+                <span>{track.artist}</span>
+              </span>
+              <span className="track-album muted">
+                {track.album || 'No album'}
+              </span>
+              <span className="track-duration">
+                {formatTime(track.duration)}
+              </span>
+            </button>
           </div>
         ))}
       </div>
       {editing && (
         <TrackEditor track={editing} onClose={() => setEditing(null)} />
+      )}
+      {removing && (
+        <TrackRemoval track={removing} onClose={() => setRemoving(null)} />
+      )}
+      {menu && (
+        <TrackMenu
+          {...menu}
+          onClose={closeMenu}
+          onSelect={(action) => {
+            closeMenu();
+            if (action === 'append')
+              void run({
+                type: 'append',
+                trackId: menu.track.id,
+                placement: 'end',
+              });
+            else if (action === 'edit') setEditing(menu.track);
+            else setRemoving(menu.track);
+          }}
+        />
       )}
     </>
   );

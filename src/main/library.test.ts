@@ -79,14 +79,67 @@ describe('local library', () => {
     ).rejects.toThrow('Song not found');
   });
 
-  it('rejects invalid edits and failed writes without publishing unsaved titles', async () => {
+  it('keeps removed songs excluded across edits and reloads without changing audio or playlists', async () => {
+    await makeMusic(library.root);
+    await writeFile(metadataFile, JSON.stringify({ version: 1, tracks: {} }));
+    await library.scan();
+    const [removed, remaining] = [library.tracks[0]!, library.tracks[1]!];
+    const audio = await readFile(
+      join(library.musicDirectory, removed.relativePath),
+    );
+    await library.savePlaylist({
+      name: 'Keep',
+      description: '',
+      tracks: [removed.relativePath],
+    });
+    const playlistFile = join(
+      library.root,
+      'Playlists',
+      `${library.playlists[0]!.id}.json`,
+    );
+    const playlist = await readFile(playlistFile);
+    await library.removeTrack(removed.id);
+    await library.updateTrackDetails(remaining.id, {
+      title: 'Edited',
+      artist: 'Artist',
+    });
+    const reloaded = new Library(
+      library.root,
+      (message) => warnings.push(message),
+      metadataFile,
+    );
+    await reloaded.scan();
+    expect(reloaded.tracks.some((track) => track.id === removed.id)).toBe(
+      false,
+    );
+    expect(
+      reloaded.tracks.find((track) => track.id === remaining.id)?.title,
+    ).toBe('Edited');
+    expect(
+      await readFile(join(library.musicDirectory, removed.relativePath)),
+    ).toEqual(audio);
+    expect(await readFile(playlistFile)).toEqual(playlist);
+    await expect(reloaded.trackPath(removed.id)).rejects.toThrow(
+      'Song not found',
+    );
+    await expect(reloaded.removeTrack(removed.id)).rejects.toThrow(
+      'Song not found',
+    );
+    expect(warnings).toEqual([]);
+  });
+
+  it('rejects invalid edits and failed writes without publishing unsaved changes', async () => {
     await makeMusic(library.root);
     await library.scan();
     const original = library.tracks[0]!;
     await expect(
       library.updateTrackDetails(original.id, { title: '   ', artist: '' }),
     ).rejects.toThrow();
+    await expect(library.removeTrack('missing')).rejects.toThrow(
+      'Song not found',
+    );
     await mkdir(metadataFile);
+    await expect(library.removeTrack(original.id)).rejects.toThrow();
     await expect(
       library.updateTrackDetails(original.id, {
         title: 'Unsaved',

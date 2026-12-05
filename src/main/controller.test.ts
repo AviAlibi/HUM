@@ -46,6 +46,68 @@ afterEach(async () => {
 const trackId = (index: number) => controller.state.tracks[index]!.id;
 
 describe('player commands and audio coordination', () => {
+  it('plays a selected song without changing upcoming entries or loop mode', async () => {
+    const [a, b, c] = [trackId(0), trackId(1), trackId(2)];
+    await controller.dispatch({ type: 'playNow', trackId: a });
+    for (const trackId of [b, c, b])
+      await controller.dispatch({ type: 'append', trackId });
+    await controller.dispatch({ type: 'setLoopQueue', enabled: true });
+    const upcoming = [...controller.queue.upcoming];
+    await controller.dispatch({ type: 'playNow', trackId: c });
+    expect(controller.queue.current?.trackId).toBe(c);
+    expect(controller.queue.upcoming).toEqual(upcoming);
+    expect(controller.queue.loopQueue).toBe(true);
+    expect(instructions.at(-1)).toMatchObject({ type: 'load', autoplay: true });
+  });
+
+  it('removes all queued copies of a deleted song without interrupting another song', async () => {
+    const [a, b, c] = [trackId(0), trackId(1), trackId(2)];
+    await controller.dispatch({ type: 'playNow', trackId: a });
+    for (const trackId of [b, c, b])
+      await controller.dispatch({ type: 'append', trackId });
+    const remaining = controller.queue.upcoming[1];
+    const generation = controller.state.playbackId;
+    const instructionCount = instructions.length;
+    await controller.dispatch({ type: 'removeTrack', trackId: b });
+    expect(controller.queue.upcoming).toEqual([remaining]);
+    expect(controller.queue.current?.trackId).toBe(a);
+    expect(controller.state.playbackId).toBe(generation);
+    expect(instructions).toHaveLength(instructionCount);
+    await controller.dispatch({ type: 'rescan' });
+    expect(controller.state.tracks.some((track) => track.id === b)).toBe(false);
+    await expect(
+      controller.dispatch({ type: 'append', trackId: b }),
+    ).rejects.toThrow('Song not found');
+  });
+
+  it.each([true, false])(
+    'advances past a deleted current song without recycling it, preserving autoplay=%s',
+    async (autoplay) => {
+      const [a, b] = [trackId(0), trackId(1)];
+      await controller.dispatch({ type: 'playNow', trackId: a });
+      if (!autoplay) await controller.dispatch({ type: 'togglePlayback' });
+      for (const trackId of [a, b, a])
+        await controller.dispatch({ type: 'append', trackId });
+      await controller.dispatch({ type: 'setLoopQueue', enabled: true });
+      const generation = controller.state.playbackId;
+      await controller.dispatch({ type: 'removeTrack', trackId: a });
+      expect(controller.queue.current?.trackId).toBe(b);
+      expect(controller.queue.upcoming).toEqual([]);
+      expect(controller.queue.loopQueue).toBe(true);
+      expect(instructions.at(-1)).toMatchObject({ type: 'load', autoplay });
+      await controller.audioEvent({ type: 'ended', playbackId: generation });
+      expect(controller.queue.current?.trackId).toBe(b);
+      await controller.shutdown();
+      const restored = new Controller(join(temporary, 'data'), ports);
+      await restored.initialize();
+      expect(restored.state.tracks.some((track) => track.id === a)).toBe(false);
+      expect(restored.queue.current?.trackId).toBe(b);
+      await restored.dispatch({ type: 'removeTrack', trackId: b });
+      expect(restored.queue.current).toBeNull();
+      expect(restored.state.status).toBe('idle');
+    },
+  );
+
   it('loops completion and skip, but discards removed entries and stops looping on clear', async () => {
     const [a, b] = [trackId(0), trackId(1)];
     await controller.dispatch({ type: 'playNow', trackId: a });

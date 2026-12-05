@@ -313,6 +313,20 @@ export class Controller {
         this.state.tracks = library.tracks;
         return;
       }
+      case 'removeTrack': {
+        const library = this.requireLibrary();
+        await library.removeTrack(command.trackId);
+        this.state.tracks = library.tracks;
+        this.queue.upcoming = this.queue.upcoming.filter(
+          (entry) => entry.trackId !== command.trackId,
+        );
+        if (this.queue.current?.trackId === command.trackId) {
+          const autoplay = this.desiredPlaying;
+          this.queue.advance(false);
+          await this.loadCurrent(autoplay);
+        }
+        break;
+      }
       case 'importMusic': {
         const library = this.requireLibrary();
         const paths = await this.ports.chooseMusic();

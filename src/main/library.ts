@@ -64,7 +64,11 @@ export class Library {
   tracks: Track[] = [];
   playlists: Playlist[] = [];
   private playlistFiles = new Map<string, string>();
-  private metadata: TrackMetadata = { version: 1, tracks: {} };
+  private metadata: TrackMetadata = {
+    version: 1,
+    tracks: {},
+    removedTrackIds: [],
+  };
 
   constructor(
     readonly root: string,
@@ -91,7 +95,8 @@ export class Library {
     const metadata: TrackMetadata = (await readJson(
       this.metadataFile,
       trackMetadataSchema,
-    )) ?? { version: 1, tracks: {} };
+    )) ?? { version: 1, tracks: {}, removedTrackIds: [] };
+    const removed = new Set(metadata.removedTrackIds);
     const tracks: Track[] = [];
     const walk = async (directory: string): Promise<void> => {
       for (const entry of await readdir(directory, { withFileTypes: true })) {
@@ -105,6 +110,8 @@ export class Library {
         const relativePath = relative(this.musicDirectory, path)
           .split(sep)
           .join('/');
+        const id = createHash('sha256').update(relativePath).digest('hex');
+        if (removed.has(id)) continue;
         let title = basename(entry.name, extname(entry.name));
         let artist = 'Unknown artist';
         let album = '';
@@ -123,7 +130,6 @@ export class Library {
             `Could not read metadata for ${relativePath}: ${errorMessage(error)}`,
           );
         }
-        const id = createHash('sha256').update(relativePath).digest('hex');
         const details = metadata.tracks[id];
         tracks.push({
           id,
@@ -149,7 +155,7 @@ export class Library {
       throw new Error('Song not found. Rescan your library.');
     const details = trackDetailsSchema.parse(input);
     const metadata: TrackMetadata = {
-      version: 1,
+      ...this.metadata,
       tracks: { ...this.metadata.tracks, [trackId]: details },
     };
     // Keep IDs and audio files unchanged so playlists, queues and playback remain valid.
@@ -162,6 +168,18 @@ export class Library {
           : track,
       )
       .sort((a, b) => a.title.localeCompare(b.title));
+  }
+
+  async removeTrack(trackId: string): Promise<void> {
+    if (!this.tracks.some((track) => track.id === trackId))
+      throw new Error('Song not found. Rescan your library.');
+    const metadata: TrackMetadata = {
+      ...this.metadata,
+      removedTrackIds: [...this.metadata.removedTrackIds, trackId],
+    };
+    await writeJson(this.metadataFile, metadata);
+    this.metadata = metadata;
+    this.tracks = this.tracks.filter((track) => track.id !== trackId);
   }
 
   private validatePlaylist(playlist: Playlist): void {
