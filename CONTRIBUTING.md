@@ -43,13 +43,16 @@ The supported legacy NSIS toolset (`toolsets.nsis: "0.0.0"`) preserves the
 previous Windows compiler; newer wrapper bundles misparse quoted output paths
 containing spaces. Revalidate this pin when upstream fixes that regression.
 
-`package` builds for the host OS/architecture; `package:win` and `package:mac`
+`package` builds Windows x64 or the host Mac's architecture; `package:win` and `package:mac`
 select NSIS and DMG explicitly. Supported release targets are Windows x64 and
 macOS arm64/x64 only. CI builds each on a matching native runner and uploads
 installers after focused packaged-app checks. The workflow can also be started
 manually to obtain all three artifacts from one commit. See the README's installer
 section for signing, notarization and distribution; CI artifacts are development
-builds, not notarized Mac releases. Keep the existing app ID/package name stable.
+builds, not notarized Mac releases. The packaging step allows ad-hoc signing in PRs
+because electron-builder otherwise skips all Mac signing, leaving unlaunchable
+Apple Silicon bundles. Never add publisher credentials to this validation
+workflow; use a separate trusted release process. Keep the existing app ID/package name stable.
 
 ## Conventions
 
@@ -113,8 +116,8 @@ are set, the non-empty `HUM_EXECUTABLE` wins. Point either variable at the curre
 packaged executable.
 
 On macOS, build with `npm run package:mac` and set `HUM_EXECUTABLE` to the absolute
-path to `release/mac-arm64/hum.app/Contents/MacOS/HUM` (Apple Silicon) or
-`release/mac/hum.app/Contents/MacOS/HUM` (Intel), then run `npx playwright test`.
+path to `release/mac-arm64/HUM.app/Contents/MacOS/HUM` (Apple Silicon) or
+`release/mac/HUM.app/Contents/MacOS/HUM` (Intel), then run `npx playwright test`.
 Windows overlay assertions are Windows-only; macOS checks cover traffic-light
 clearance, the application/Edit menu and reopening hidden/minimized windows
 through Dock activation. Native tests still require a usable desktop session.

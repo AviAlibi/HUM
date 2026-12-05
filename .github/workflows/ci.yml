@@ -39,6 +39,9 @@ jobs:
       - run: npm run test:desktop
       - run: npm audit
       - run: npm run package:${{ matrix.target }} -- --${{ matrix.arch }}
+        env:
+          # Ad-hoc signing only; never supply publisher signing secrets to this workflow.
+          CSC_FOR_PULL_REQUEST: 'true'
       - name: Verify packaged Windows app
         if: runner.os == 'Windows'
         env:
