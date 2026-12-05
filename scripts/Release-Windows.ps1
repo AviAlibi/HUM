@@ -8,6 +8,8 @@ param(
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Security\Microsoft.PowerShell.Security.psd1') -ErrorAction Stop
+Import-Module (Join-Path $PSHOME 'Modules\Microsoft.PowerShell.Utility\Microsoft.PowerShell.Utility.psd1') -ErrorAction Stop
+$null = Get-Command Get-FileHash -ErrorAction Stop
 $root = Split-Path $PSScriptRoot -Parent
 $versionData = & node -p "JSON.stringify([require(process.argv[1]).version,require(process.argv[2]).version,require(process.argv[2]).packages[''].version])" `
     (Join-Path $root 'package.json') (Join-Path $root 'package-lock.json')
