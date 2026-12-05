@@ -61,6 +61,38 @@ const trackId = (index: number) => controller.state.tracks[index]!.id;
 
 // These integration tests repeatedly scan files and perform durable SQLite writes.
 describe('player commands and audio coordination', { timeout: 15_000 }, () => {
+  it('opens an online recording on its provider without adding it to the local queue', async () => {
+    const open = vi.spyOn(ports, 'openExternal').mockResolvedValue();
+    await controller.dispatch({ type: 'append', trackId: trackId(0) });
+    const previous = controller.snapshot();
+    await controller.dispatch({ type: 'openOnlineSong', songId: 925118 });
+    expect(open).toHaveBeenCalledExactlyOnceWith(
+      'https://www.deezer.com/track/925118',
+    );
+    expect(controller.state.tracks).toEqual(previous.tracks);
+    expect(controller.snapshot().upcoming).toEqual(previous.upcoming);
+    expect(controller.snapshot().current).toEqual(previous.current);
+  });
+  it('does not serialize online search with local queue edits and rejects searches after shutdown', async () => {
+    const pending: { resolve?: (songs: []) => void } = {};
+    vi.spyOn(artwork, 'searchSongs').mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          pending.resolve = resolve;
+        }),
+    );
+    const signal = new AbortController().signal;
+    const search = controller.searchOnlineSongs('Rihanna', signal);
+    await controller.dispatch({ type: 'append', trackId: trackId(0) });
+    expect(controller.queue.upcoming).toHaveLength(1);
+    if (!pending.resolve) throw new Error('The search did not start.');
+    pending.resolve([]);
+    await expect(search).resolves.toEqual([]);
+    await controller.shutdown();
+    await expect(
+      controller.searchOnlineSongs('Rihanna', signal),
+    ).rejects.toThrow('shut down');
+  });
   it('keeps artwork opt-in and downloads only song covers without changing audio or replacing custom covers', async () => {
     const match: ArtworkMatch = {
       trackId: 1,

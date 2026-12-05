@@ -36,6 +36,8 @@ if (role === 'audio') {
     execute: (command) => ipcRenderer.invoke('app:command', command),
     suggestMetadata: (query) =>
       ipcRenderer.invoke('app:metadata-suggestions', query),
+    searchOnlineSongs: (query) =>
+      ipcRenderer.invoke('app:online-song-search', query),
     onState: (listener) => {
       const handler = (
         _event: Electron.IpcRendererEvent,

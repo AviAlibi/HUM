@@ -202,6 +202,10 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('cancelArtwork') }),
   z.object({ type: z.literal('setAutomaticArtwork'), enabled: z.boolean() }),
   z.object({ type: z.literal('openArtworkSource'), imageId: z.uuid() }),
+  z.object({
+    type: z.literal('openOnlineSong'),
+    songId: z.number().int().positive(),
+  }),
   z.object({ type: z.literal('removeEntry'), entryId: z.uuid() }),
   z.object({
     type: z.literal('moveEntry'),
@@ -289,6 +293,7 @@ export interface DesktopApi {
   suggestMetadata(
     query: MetadataSuggestionQuery,
   ): Promise<MetadataSuggestionResult>;
+  searchOnlineSongs(query: string): Promise<OnlineSongSearchResult>;
   onState(listener: (state: AppState) => void): () => void;
   onProgress(listener: (progress: PlaybackProgress) => void): () => void;
 }
@@ -308,6 +313,32 @@ export interface MetadataSuggestion {
 }
 export type MetadataSuggestionResult =
   { cancelled: true } | { cancelled: false; matches: MetadataSuggestion[] };
+export const onlineSongQuerySchema = z.string().trim().min(2).max(200);
+export interface OnlineSong {
+  provider: 'deezer';
+  id: number;
+  title: string;
+  artist: string;
+  album: string;
+  duration: number;
+  sourceUrl: string;
+}
+export type OnlineSongSearchResult =
+  { cancelled: true } | { cancelled: false; matches: OnlineSong[] };
+export type OnlineSongHandler = (song: OnlineSong) => Promise<void>;
+export function recordingKey(
+  song: Pick<OnlineSong, 'title' | 'artist'>,
+): string {
+  return JSON.stringify(
+    [song.title, song.artist].map((value) =>
+      value
+        .normalize('NFKD')
+        .replace(/\p{M}/gu, '')
+        .toLowerCase()
+        .replace(/[^\p{L}\p{N}]/gu, ''),
+    ),
+  );
+}
 export interface AudioApi {
   send(event: AudioEvent): void;
   onInstruction(listener: (instruction: AudioInstruction) => void): () => void;

@@ -363,6 +363,38 @@ nav button span {
   white-space: nowrap;
   font-size: 10px;
 }
+.search-results-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 12px 0 8px;
+  font-size: 12px;
+}
+.search-results-heading small {
+  color: var(--muted);
+  font-size: 10px;
+  font-weight: normal;
+}
+.online-songs {
+  margin-top: 16px;
+  padding-top: 8px;
+  border-top: 1px solid var(--border);
+}
+.online-search-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--muted);
+  padding: 10px;
+  font-size: 12px;
+}
+.online-song > svg,
+.online-song > small {
+  flex-shrink: 0;
+}
+.online-song > small {
+  font-size: 10px;
+}
 .search-field {
   display: flex;
   align-items: center;
