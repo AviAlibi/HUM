@@ -20,7 +20,7 @@ import { PlaybackQueue } from './queue';
 import { readJson, errorMessage } from './storage';
 import { AppDatabase } from './database';
 import type { ShortcutManager } from './shortcuts';
-import { ArtworkClient, validateArtworkPage } from './artwork';
+import { ArtworkClient, artworkPage, validateArtworkPage } from './artwork';
 import { z } from 'zod';
 
 const artworkRetrySchema = z.object({
@@ -348,6 +348,11 @@ export class Controller {
     return this.artwork.suggest(query, signal);
   }
 
+  async searchOnlineSongs(query: string, signal: AbortSignal) {
+    if (this.closed) throw new Error('The player has shut down.');
+    return this.artwork.searchSongs(query, signal);
+  }
+
   private needsArtwork(
     library: Library,
     track: Track,
@@ -623,6 +628,9 @@ export class Controller {
         if (!command.enabled) this.cancelArtwork();
         else if (this.library && !this.artworkJob)
           this.startArtwork(undefined, true);
+        return;
+      case 'openOnlineSong':
+        await this.ports.openExternal(artworkPage('track', command.songId));
         return;
       case 'openArtworkSource': {
         const image = this.database.image(

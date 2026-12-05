@@ -23,7 +23,7 @@ export function PlayerProvider({ children }: { children: ReactNode }) {
     const message = (
       failure instanceof Error ? failure.message : String(failure)
     ).replace(
-      /^Error invoking remote method 'app:(command|state|metadata-suggestions)':\s*(Error:\s*)?/,
+      /^Error invoking remote method 'app:(command|state|metadata-suggestions|online-song-search)':\s*(Error:\s*)?/,
       '',
     );
     setFailures((previous) => [

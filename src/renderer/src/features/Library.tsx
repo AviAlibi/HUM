@@ -8,7 +8,13 @@ import {
   Settings2,
   Upload,
 } from 'lucide-react';
-import { searchTracks } from '../../../shared/contracts';
+import { searchTracks, type OnlineSong } from '../../../shared/contracts';
+import {
+  OnlineSongRow,
+  OnlineSearchStatus,
+  useOnlineSongs,
+  type OnlineSearchProps,
+} from '../online-songs';
 import { usePlayer } from '../state';
 import {
   EmptyState,
@@ -23,14 +29,31 @@ import { Playlists } from './Playlists';
 import { Settings } from './Settings';
 import { BrandMark, Wordmark } from '../Brand';
 
-export function Library() {
-  const { state, run } = usePlayer();
+export function Library({
+  onSelectOnlineSong,
+  onlineActionLabel,
+}: OnlineSearchProps = {}) {
+  const { state, run, reportError } = usePlayer();
   const [page, setPage] = useState<'library' | 'playlists' | 'settings'>(
     'library',
   );
   const [query, setQuery] = useState('');
   const [limit, setLimit] = useState(100);
   const [scanning, setScanning] = useState(false);
+  const [selectingOnline, setSelectingOnline] = useState(false);
+  const online = useOnlineSongs(page === 'library' ? query : '');
+  const selectOnline = async (song: OnlineSong) => {
+    if (selectingOnline) return;
+    setSelectingOnline(true);
+    try {
+      if (onSelectOnlineSong) await onSelectOnlineSong(song);
+      else await run({ type: 'openOnlineSong', songId: song.id });
+    } catch (error) {
+      reportError(error);
+    } finally {
+      setSelectingOnline(false);
+    }
+  };
   const results = useMemo(
     () => searchTracks(state?.tracks ?? [], query),
     [state?.tracks, query],
@@ -135,8 +158,13 @@ export function Library() {
                     setLimit(100);
                   }}
                 />
-                <span className="muted">{results.length} songs</span>
+                <span className="muted">
+                  {results.length} {online.visible ? 'local songs' : 'songs'}
+                </span>
               </div>
+              {online.visible && (
+                <h3 className="search-results-heading">In your library</h3>
+              )}
               {results.length ? (
                 <>
                   <div className="track-table-heading">
@@ -158,13 +186,41 @@ export function Library() {
                   )}
                 </>
               ) : (
-                <EmptyState title={query ? 'No songs found' : 'No songs'}>
+                <EmptyState
+                  title={
+                    query
+                      ? online.visible
+                        ? 'No local matches'
+                        : 'No songs found'
+                      : 'No songs'
+                  }
+                >
                   <p>
                     {query
                       ? 'Try another title, artist or album.'
                       : 'Import your music or put audio files in the Music folder, then rescan.'}
                   </p>
                 </EmptyState>
+              )}
+              {online.visible && (
+                <section className="online-songs" aria-label="Online songs">
+                  <h3 className="search-results-heading">
+                    Online matches <small>Deezer catalog</small>
+                  </h3>
+                  <OnlineSearchStatus search={online} />
+                  {online.matches.map((song) => (
+                    <OnlineSongRow
+                      key={song.id}
+                      song={song}
+                      actionLabel={
+                        onlineActionLabel ??
+                        (onSelectOnlineSong ? 'Select song' : 'Open on Deezer')
+                      }
+                      disabled={selectingOnline}
+                      onSelect={() => void selectOnline(song)}
+                    />
+                  ))}
+                </section>
               )}
             </>
           )}

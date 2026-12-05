@@ -2,9 +2,11 @@ import { z } from 'zod';
 import { setTimeout as delay } from 'node:timers/promises';
 import {
   trackDetailsSchema,
+  recordingKey,
   type Track,
   type MetadataSuggestion,
   type MetadataSuggestionQuery,
+  type OnlineSong,
 } from '../shared/contracts';
 
 const recordingSchema = z.object({
@@ -219,6 +221,39 @@ export class ArtworkClient {
       normalize(match[field]).includes(needle),
     );
     return (direct.length ? direct : matches).slice(0, 10);
+  }
+
+  async searchSongs(query: string, signal: AbortSignal): Promise<OnlineSong[]> {
+    const recordings = await this.search(
+      queryValue(query),
+      signal,
+      recordingSchema,
+    );
+    const seen = new Set<string>();
+    const matches: OnlineSong[] = [];
+    for (const recording of recordings) {
+      const details = {
+        title: recording.title,
+        artist: recording.artist.name,
+        album: recording.album.title,
+      };
+      const key = recordingKey(details);
+      if (
+        !trackDetailsSchema.safeParse(details).success ||
+        !normalize(details.artist) ||
+        seen.has(key)
+      )
+        continue;
+      seen.add(key);
+      matches.push({
+        ...details,
+        id: recording.id,
+        provider: 'deezer',
+        duration: recording.duration,
+        sourceUrl: artworkPage('track', recording.id),
+      });
+    }
+    return matches;
   }
 
   private async search<T>(

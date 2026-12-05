@@ -81,9 +81,10 @@ export function Settings() {
           <h2>Online artwork</h2>
           <p className="muted">
             Deezer can find song covers and suggest song details. Suggestions
-            send the field you are typing; cover lookups send saved titles and
-            artist names. Audio and local paths are never uploaded. Automatic
-            artwork lookup preserves custom covers.
+            send the field you are typing; library and Quick Add searches send
+            your search text to find online songs. Cover lookups send saved
+            titles and artist names. Audio and local paths are never uploaded.
+            Automatic artwork lookup preserves custom covers.
           </p>
           <label className="artwork-preference">
             <input
