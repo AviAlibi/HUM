@@ -45,8 +45,9 @@ containing spaces. Revalidate this pin when upstream fixes that regression.
 
 `package` builds Windows x64 or the host Mac's architecture; `package:win` and `package:mac`
 select NSIS and DMG explicitly. Supported release targets are Windows x64 and
-macOS arm64/x64 only. CI builds each on a matching native runner and uploads
-installers after focused packaged-app checks. The workflow can also be started
+macOS arm64/x64 only. CI builds each on a matching native runner; Mac checks mount
+the DMG read-only and verify its embedded signature, architecture and runtime.
+Installers are uploaded after focused packaged-app checks. The workflow can also be started
 manually to obtain all three artifacts from one commit. See the README's installer
 section for signing, notarization and distribution; CI artifacts are development
 builds, not notarized Mac releases. The packaging step allows ad-hoc signing in PRs
