@@ -18,9 +18,9 @@
     "test:desktop": "cypress run --component --headless",
     "test:desktop:open": "cypress open --component",
     "test:desktop:native": "npm run build && playwright test",
-    "package": "npm run build && electron-builder",
-    "package:win": "npm run build && electron-builder --win nsis",
-    "package:mac": "npm run build && electron-builder --mac dmg",
+    "package": "npm run build && electron-builder --publish never",
+    "package:win": "npm run build && electron-builder --win nsis --publish never",
+    "package:mac": "npm run build && electron-builder --mac dmg --publish never",
     "release:win": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Release-Windows.ps1",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
@@ -70,7 +70,6 @@
     "productName": "hum",
     "executableName": "HUM",
     "artifactName": "HUM Setup ${version}.${ext}",
-    "publish": null,
     "toolsets": {
       "nsis": "0.0.0"
     },
@@ -78,6 +77,7 @@
       "output": "release"
     },
     "win": {
+      "verifyUpdateCodeSignature": false,
       "target": [
         {
           "target": "nsis",
