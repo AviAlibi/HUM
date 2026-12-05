@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { QueueEntry, Session } from '../shared/contracts';
 
 export class PlaybackQueue {
+  loopQueue = false;
   current: QueueEntry | null = null;
   upcoming: QueueEntry[] = [];
 
@@ -26,7 +27,8 @@ export class PlaybackQueue {
     this.current = { id: randomUUID(), trackId, source: 'manual' };
   }
 
-  advance(): void {
+  advance(recycle = this.loopQueue): void {
+    if (recycle && this.current) this.upcoming.push(this.current);
     this.current = this.upcoming.shift() ?? null;
   }
 
@@ -45,6 +47,7 @@ export class PlaybackQueue {
   }
 
   restore(session: Session, available: Set<string>): number {
+    this.loopQueue = session.loopQueue;
     let missing = 0;
     this.current =
       session.current && available.has(session.current.trackId)
@@ -62,6 +65,7 @@ export class PlaybackQueue {
   snapshot(position: number): Session {
     return {
       version: 1,
+      loopQueue: this.loopQueue,
       current: this.current,
       upcoming: this.upcoming,
       position,

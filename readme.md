@@ -25,8 +25,8 @@ Your chosen directory\
   Playlists\             User-editable, versioned playlist JSON
     artwork\             Copies of images selected in the app
   logs\
-    cadence.log          Operational events and errors
-    cadence.log.1        Previous log, rotated at approximately 2 MB
+    HUM.log          Operational events and errors
+    HUM.log.1        Previous log, rotated at approximately 2 MB
 ```
 
 MP3, FLAC, WAV, Ogg, Opus, M4A, AAC and WebM files are indexed. Playback depends
@@ -39,7 +39,7 @@ especially AAC/M4A variations.
 - Search local songs by title, artist, album or filename.
 - Edit a song's displayed title and artist using its pencil button in the list.
 - Play/pause, seek, volume and skip.
-- Persistent queue with removal and reordering.
+- Persistent queue with optional looping, removal and reordering.
 - Create, edit and delete playlists; choose artwork and queue an entire playlist.
 - Movable, always-on-top widget with expandable queue controls.
 - Smooth native expand/collapse, respecting the system's reduced-motion setting.
@@ -78,13 +78,20 @@ Press the quick-search shortcut again while the popup is focused to hide it.
 
 ### Queue rules
 
+- Toggle **Loop queue** beside **Up next** in the main view or expanded widget
+  to cycle the current and upcoming songs continuously. Completed and skipped
+  entries move to the tail; removing an entry discards it. Loop mode is saved
+  separately for each library and restored with playback paused.
+- Use **Add to queue** on a playlist card to append its entire contents in
+  playlist order, without replacing the queue or interrupting playback.
 - Appending does not interrupt playback or start it automatically.
 - Quick-search additions go to the very end, after all existing queued songs.
   Enter or clicking a result appends; Shift+Enter still plays now.
-- Clear queue removes upcoming entries, not the current song. The trash buttons
-  in the main view and expanded widget require confirmation; Cancel/Escape leave
-  the queue untouched. An explicitly configured clear-queue global shortcut
-  retains its direct-action behavior.
+- Clear queue removes upcoming entries and turns looping off, leaving the current
+  song playing. The trash buttons in the main view and expanded widget require
+  confirmation; Cancel/Escape leave the queue and loop mode untouched. An
+  explicitly configured clear-queue global shortcut retains its direct-action
+  behavior.
 - Remove current skips forward. With no remaining entries, playback stops.
 - **Removing a queue entry or playlist never deletes a music file.**
 
@@ -120,7 +127,7 @@ bypassed by the app. Electron requires its first-run binary download to complete
 Preferences and per-library queue snapshots live under Electron's user-data
 directory, normally `%APPDATA%\local-music-player` in development and packaged
 builds. Startup errors display the actual location.
-`CADENCE_DATA_DIR` can override it for isolated development/testing.
+`HUM_DATA_DIR` can override it for isolated development/testing.
 Library changes retain separate queue snapshots. Logs go to the selected library;
 bootstrap logging goes to the user-data directory before a library is available.
 
@@ -138,7 +145,10 @@ See [architecture](docs/architecture.md), [playlist format](docs/playlists.md) a
 The warm, dark-only palette lives in
 [`theme.css`](src/renderer/src/theme.css); shared controls use those semantic
 tokens in [`styles.css`](src/renderer/src/styles.css). Per the updated brand
-direction, [`Brand.tsx`](src/renderer/src/Brand.tsx) imports the rounded bee icon
+direction, selected tabs, search results and toggles use solid honey fills with
+dark text, without edge accents. Controls and count badges use 7px corners;
+keyboard focus outlines remain visible. For branding,
+[`Brand.tsx`](src/renderer/src/Brand.tsx) imports the rounded bee icon
 (`bee`) from `@lucide/lab` and renders it with the existing `lucide-react`
 package for the library, widget and quick search. This intentionally replaces
 the original five-bar waveform direction. The main view uses a lighter 1.4
@@ -167,8 +177,8 @@ errors have an icon as well as color. Color/opacity transitions respect reduced
 motion. Artwork is never recolored or filtered.
 
 The rebrand deliberately retains `local-music-player`, `app.localmusic.player`,
-the `cadence:` media protocol, `CADENCE_*` environment variables, `cadence.log`,
-and the existing `Cadence.exe` / `Cadence Setup <version>.exe` distribution
+the `HUM:` media protocol, `HUM_*` environment variables, `HUM.log`,
+and the existing `HUM.exe` / `HUM Setup <version>.exe` distribution
 paths. These are compatibility identifiers, not the displayed product name.
 No library, playlist, preference, shortcut or queue migration is needed.
 

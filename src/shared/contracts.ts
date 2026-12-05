@@ -94,6 +94,7 @@ export const queueEntrySchema = z.object({
 export type QueueEntry = z.infer<typeof queueEntrySchema>;
 export const sessionSchema = z.object({
   version: z.literal(1),
+  loopQueue: z.boolean().default(false),
   current: queueEntrySchema.nullable(),
   upcoming: z.array(queueEntrySchema),
   position: z.number().nonnegative(),
@@ -102,6 +103,7 @@ export type Session = z.infer<typeof sessionSchema>;
 export type PlaybackStatus =
   'idle' | 'loading' | 'playing' | 'paused' | 'error';
 export interface AppState {
+  loopQueue: boolean;
   settings: Settings;
   tracks: Track[];
   playlists: Playlist[];
@@ -144,6 +146,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('removeCurrent') }),
   z.object({ type: z.literal('removeNext') }),
   z.object({ type: z.literal('clearQueue') }),
+  z.object({ type: z.literal('setLoopQueue'), enabled: z.boolean() }),
   z.object({ type: z.literal('seek'), position: z.number().nonnegative() }),
   z.object({ type: z.literal('volume'), volume: z.number().min(0).max(1) }),
   z.object({ type: z.literal('saveShortcuts'), shortcuts: shortcutsSchema }),

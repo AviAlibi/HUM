@@ -213,6 +213,29 @@ test('quick search appends to the end of the existing queue', async ({}, testInf
   await search
     .getByRole('textbox', { name: 'Search songs' })
     .fill(target.title);
+  const primaryColors = await mainWindow
+    .getByRole('button', { name: 'Import music', exact: true })
+    .evaluate((button) => {
+      const style = getComputedStyle(button);
+      return { background: style.backgroundColor, text: style.color };
+    });
+  const selectedResult = search.getByRole('option', {
+    name: new RegExp(target.title),
+    selected: true,
+  });
+  await expect(selectedResult).toHaveCSS(
+    'background-color',
+    primaryColors.background,
+  );
+  await expect(selectedResult).toHaveCSS('box-shadow', 'none');
+  await expect(selectedResult.locator('.track-copy strong')).toHaveCSS(
+    'color',
+    primaryColors.text,
+  );
+  await expect(selectedResult.locator('.track-copy > span')).toHaveCSS(
+    'color',
+    primaryColors.text,
+  );
   await search.screenshot({
     path: testInfo.outputPath('hum-quick-search.png'),
   });
@@ -273,6 +296,7 @@ test('widget collapse shrinks the native window as well as hiding the queue', as
 
 test('creates and edits playlist JSON, copies artwork, queues its songs and deletes only the playlist', async ({}, testInfo) => {
   await selectLibrary();
+  await mainWindow.getByRole('button', { name: 'Queue Charlie' }).click();
   await mainWindow.getByRole('button', { name: /^Playlists/ }).click();
   await mainWindow.getByRole('button', { name: 'New playlist' }).click();
   await mainWindow
@@ -340,8 +364,15 @@ test('creates and edits playlist JSON, copies artwork, queues its songs and dele
   );
   expect(edited.createdAt).toBe(first.createdAt);
   expect(edited.image).toMatch(/^Playlists\/artwork\//);
-  await mainWindow.getByRole('button', { name: 'Queue all' }).click();
-  await expect(mainWindow.getByTestId('queue-entry')).toHaveCount(2);
+  await mainWindow
+    .getByRole('button', { name: 'Add Deep focus to queue' })
+    .click();
+  await expect(
+    mainWindow.getByTestId('queue-entry').locator('.track-copy strong'),
+  ).toHaveText(['Charlie', 'Alpha', 'Bravo']);
+  expect(
+    (await mainWindow.evaluate(() => window.desktop.getState())).current,
+  ).toBeNull();
   await mainWindow.getByRole('button', { name: 'Delete Deep focus' }).click();
   await mainWindow
     .getByRole('button', { name: 'Delete playlist', exact: true })
@@ -508,6 +539,20 @@ test('hum branding preserves legacy preferences and remains usable at minimum wi
     }),
   ).toBe(true);
   await expect(mainWindow.locator('.brand .wordmark')).toHaveText('hum');
+  const selectedTab = mainWindow.getByRole('button', { name: /^All music/ });
+  const primaryColors = await mainWindow
+    .getByRole('button', { name: 'Import music', exact: true })
+    .evaluate((button) => {
+      const style = getComputedStyle(button);
+      return { background: style.backgroundColor, text: style.color };
+    });
+  await expect(selectedTab).toHaveCSS(
+    'background-color',
+    primaryColors.background,
+  );
+  await expect(selectedTab).toHaveCSS('color', primaryColors.text);
+  await expect(selectedTab).toHaveCSS('border-inline-start-width', '0px');
+  await expect(selectedTab).toHaveCSS('box-shadow', 'none');
   const widget = application
     .windows()
     .find((page) => page.url().includes('view=widget'));
@@ -544,6 +589,22 @@ test('hum branding preserves legacy preferences and remains usable at minimum wi
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+  for (const label of [
+    'Loop queue',
+    'Show / hide widget',
+    'Clear upcoming queue',
+  ]) {
+    const button = await mainWindow
+      .getByRole('button', { name: label, exact: true })
+      .boundingBox();
+    const panel = await mainWindow
+      .getByRole('region', { name: 'Playback queue' })
+      .boundingBox();
+    expect(button!.x).toBeGreaterThanOrEqual(panel!.x);
+    expect(button!.x + button!.width).toBeLessThanOrEqual(
+      panel!.x + panel!.width,
+    );
+  }
   await mainWindow.screenshot({
     path: testInfo.outputPath('hum-minimum-library.png'),
   });
@@ -716,4 +777,89 @@ test('header divider stays below native window controls when restored and maximi
       )
       .toBeGreaterThanOrEqual(0);
   }
+});
+
+test('loops completed and skipped songs, syncs the widget and restores loop mode paused', async ({}, testInfo) => {
+  await selectLibrary();
+  await mainWindow.getByRole('button', { name: 'Queue Alpha' }).click();
+  await mainWindow.getByRole('button', { name: 'Queue Bravo' }).click();
+  const loop = mainWindow.getByRole('button', {
+    name: 'Loop queue',
+    exact: true,
+  });
+  await expect(loop).toHaveAttribute('aria-pressed', 'false');
+  await loop.click();
+  await expect(loop).toHaveAttribute('aria-pressed', 'true');
+  const primaryColors = await mainWindow
+    .getByRole('button', { name: 'Import music', exact: true })
+    .evaluate((button) => {
+      const style = getComputedStyle(button);
+      return { background: style.backgroundColor, text: style.color };
+    });
+  await expect(loop).toHaveCSS('background-color', primaryColors.background);
+  await expect(loop).toHaveCSS('color', primaryColors.text);
+  await expect(loop).toHaveCSS('box-shadow', 'none');
+  const widget = application
+    .windows()
+    .find((page) => page.url().includes('view=widget'));
+  if (!widget) throw new Error('Widget window did not open.');
+  await widget.getByRole('button', { name: 'Expand widget' }).click();
+  const widgetLoop = widget.getByRole('button', {
+    name: 'Loop queue',
+    exact: true,
+  });
+  await expect(widgetLoop).toHaveAttribute('aria-pressed', 'true');
+  await widgetLoop.click();
+  await expect(loop).toHaveAttribute('aria-pressed', 'false');
+  await widgetLoop.click();
+  await expect(loop).toHaveAttribute('aria-pressed', 'true');
+  await mainWindow.getByRole('button', { name: 'Play', exact: true }).click();
+  await expect
+    .poll(
+      async () =>
+        (await mainWindow.evaluate(() => window.desktop.getState())).status,
+    )
+    .toBe('playing');
+  await mainWindow
+    .getByRole('slider', { name: 'Playback position' })
+    .fill('29.8');
+  await expect(mainWindow.locator('.queue-current strong')).toHaveText('Bravo');
+  await expect(mainWindow.getByTestId('queue-entry')).toContainText('Alpha');
+  await mainWindow
+    .getByRole('button', { name: 'Skip current song', exact: true })
+    .click();
+  await expect(mainWindow.locator('.queue-current strong')).toHaveText('Alpha');
+  await expect(mainWindow.getByTestId('queue-entry')).toContainText('Bravo');
+  await mainWindow.screenshot({
+    path: testInfo.outputPath('hum-loop-queue.png'),
+  });
+  await application.close();
+  await launch();
+  const restoredLoop = mainWindow.getByRole('button', {
+    name: 'Loop queue',
+    exact: true,
+  });
+  await expect(restoredLoop).toHaveAttribute('aria-pressed', 'true');
+  const state = await mainWindow.evaluate(() => window.desktop.getState());
+  expect(state.status).toBe('paused');
+  await expect(mainWindow.locator('.queue-current strong')).toHaveText('Alpha');
+  await expect(mainWindow.getByTestId('queue-entry')).toContainText('Bravo');
+  await mainWindow
+    .getByRole('button', { name: 'Clear upcoming queue' })
+    .click();
+  const confirmation = mainWindow.getByRole('dialog', { name: 'Clear queue?' });
+  await expect(confirmation).toContainText('Looping will also turn off.');
+  await confirmation
+    .getByRole('button', { name: 'Cancel', exact: true })
+    .click();
+  await expect(restoredLoop).toHaveAttribute('aria-pressed', 'true');
+  await mainWindow
+    .getByRole('button', { name: 'Clear upcoming queue' })
+    .click();
+  await confirmation
+    .getByRole('button', { name: 'Clear queue', exact: true })
+    .click();
+  await expect(mainWindow.getByTestId('queue-entry')).toHaveCount(0);
+  await expect(restoredLoop).toHaveAttribute('aria-pressed', 'false');
+  await expect(mainWindow.locator('.queue-current strong')).toHaveText('Alpha');
 });

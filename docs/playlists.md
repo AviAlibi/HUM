@@ -41,6 +41,17 @@ Duplicate song entries are allowed in JSON and playback queues. The initial
 checkbox-based editor is intended for ordinary playlists rather than arranging
 duplicate entries; direct JSON editing offers exact ordering.
 
+## Adding a playlist to the queue
+
+Click **Add to queue** on a playlist card to append every song at the end of the
+existing queue, in playlist order, including duplicate entries. This neither
+replaces the queue nor starts or interrupts playback. Empty playlists cannot be
+queued from the interface.
+
+If any referenced song is missing, the entire addition is rejected with a
+visible error; no partial playlist is appended. Rescan after restoring the files,
+or edit the playlist to remove missing references.
+
 Malformed files and duplicate IDs generate notices and logs; the files are not
 overwritten or repaired automatically. Keep backups before bulk external edits.
 Deleting a playlist in hum deletes only its JSON file, not artwork or music.

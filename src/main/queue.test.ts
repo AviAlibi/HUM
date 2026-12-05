@@ -1,8 +1,60 @@
 import { describe, expect, it } from 'vitest';
 import { PlaybackQueue } from './queue';
 import { randomUUID } from 'node:crypto';
+import { sessionSchema } from '../shared/contracts';
 
 describe('PlaybackQueue', () => {
+  it('cycles entries in order without merging duplicate songs', () => {
+    const queue = new PlaybackQueue();
+    queue.append('a');
+    queue.append('a');
+    queue.append('b');
+    const entries = [...queue.upcoming];
+    queue.loopQueue = true;
+    queue.advance();
+    for (let cycle = 0; cycle < 2; cycle++) {
+      for (const entry of entries) {
+        expect(queue.current).toEqual(entry);
+        queue.advance();
+      }
+    }
+    expect(queue.current).toEqual(entries[0]);
+    expect(queue.upcoming).toEqual(entries.slice(1));
+  });
+
+  it('repeats a single entry but stops after looping is disabled', () => {
+    const queue = new PlaybackQueue();
+    queue.loopQueue = true;
+    queue.advance();
+    expect(queue.current).toBeNull();
+    queue.playNow('a');
+    const entry = queue.current;
+    queue.advance();
+    expect(queue.current).toEqual(entry);
+    expect(queue.upcoming).toEqual([]);
+    queue.loopQueue = false;
+    queue.advance();
+    expect(queue.current).toBeNull();
+  });
+
+  it('restores looping and defaults legacy sessions to non-looping', () => {
+    const previous = new PlaybackQueue();
+    previous.playNow('a');
+    previous.append('b');
+    previous.loopQueue = true;
+    const queue = new PlaybackQueue();
+    queue.restore(previous.snapshot(5), new Set(['a', 'b']));
+    queue.advance();
+    expect(queue.current?.trackId).toBe('b');
+    expect(queue.upcoming.map((entry) => entry.trackId)).toEqual(['a']);
+    const { loopQueue: _, ...legacy } = previous.snapshot(5);
+    queue.restore(sessionSchema.parse(legacy), new Set(['a', 'b']));
+    queue.advance();
+    expect(queue.upcoming).toEqual([]);
+    queue.advance();
+    expect(queue.current).toBeNull();
+  });
+
   it('distinguishes duplicate songs by entry ID and removes only the requested entry', () => {
     const queue = new PlaybackQueue();
     queue.append('song');
