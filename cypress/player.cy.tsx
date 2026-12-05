@@ -265,16 +265,20 @@ describe('playlists', () => {
       tracks: [alpha.relativePath, bravo.relativePath],
     };
     createPlayer({ playlists: [playlist] }).mount(<Playlists />);
-    cy.get('[aria-label="Add Focus to queue"]').click();
+    // The queue button is revealed on card hover, which Cypress cannot
+    // simulate for CSS :hover, so the click is forced.
+    cy.get('[aria-label="Add Focus to queue"]').click({ force: true });
     cy.get('@execute').should('have.been.calledWithExactly', {
       type: 'appendPlaylist',
       playlistId: playlist.id,
     });
+    cy.contains('.playlist-open', 'Focus').click();
     cy.get('[aria-label="Delete Focus"]').click();
     cy.contains('button', 'Cancel').click();
     cy.get('@execute').should('not.have.been.calledWithMatch', {
       type: 'deletePlaylist',
     });
+    cy.contains('.playlist-open', 'Focus').click();
     cy.get('[aria-label="Delete Focus"]').click();
     cy.contains('button', 'Delete playlist').click();
     cy.get('@execute').should('have.been.calledWithExactly', {

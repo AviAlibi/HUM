@@ -553,13 +553,25 @@ function TrackMenu({
         }
       }}
     >
-      <button role="menuitem" onClick={() => onSelect('append')}>
+      <button
+        role="menuitem"
+        className="menu-append"
+        onClick={() => onSelect('append')}
+      >
         <Plus size={16} /> Add to queue
       </button>
-      <button role="menuitem" onClick={() => onSelect('edit')}>
+      <button
+        role="menuitem"
+        className="menu-edit"
+        onClick={() => onSelect('edit')}
+      >
         <Pencil size={16} /> Edit song
       </button>
-      <button role="menuitem" onClick={() => onSelect('delete')}>
+      <button
+        role="menuitem"
+        className="menu-delete"
+        onClick={() => onSelect('delete')}
+      >
         <Trash2 size={16} /> Delete song
       </button>
     </div>,
