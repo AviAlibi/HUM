@@ -55,6 +55,13 @@ because electron-builder otherwise skips all Mac signing, leaving unlaunchable
 Apple Silicon bundles. Never add publisher credentials to this validation
 workflow; use a separate trusted release process. Keep the existing app ID/package name stable.
 
+Signed Windows distribution uses `npm run release:win` and
+`.github/workflows/release-windows.yml`, sharing `scripts/Release-Windows.ps1`
+and `scripts/Sign-Windows.ps1`. It is separate from unsigned development packages.
+Never expose publisher secrets to validation/PR jobs. Push validation tests this
+pipeline with an ephemeral, unrelated certificate on a disposable Windows runner.
+See the README for certificate trust, secret setup and non-overwriting publication.
+
 ## Conventions
 
 - Strict TypeScript; narrow unknown values at boundaries instead of using `any`.
