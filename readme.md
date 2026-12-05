@@ -310,10 +310,10 @@ master and `v*` tags; restrict who can create release tags. Existing releases
 inspection rather than exposing an incomplete release; retries will refuse that
 draft, so resolve it explicitly before retrying.
 
-For a signed build **without publishing**, use **Actions > Signed Windows release
-
-> Run workflow > master**. Download `HUM-signed-windows` from the run's artifacts.
-> Manual runs from other branches are rejected.
+For a signed build **without publishing**, use
+**Actions > Signed Windows release > Run workflow > master**.
+Download `HUM-signed-windows` from the run's artifacts.
+Manual runs from other branches are rejected.
 
 Only this trusted, non-PR workflow receives publisher secrets, and only its
 signing step. The PFX is imported into CurrentUser\My, compared with the pinned
