@@ -367,7 +367,13 @@ export function QueuePanel({ widget = false }: { widget?: boolean }) {
   );
 }
 
-function TrackEditor({ track, onClose }: { track: Track; onClose(): void }) {
+export function TrackEditor({
+  track,
+  onClose,
+}: {
+  track: Track;
+  onClose(): void;
+}) {
   const { state, run } = usePlayer();
   const [title, setTitle] = useState(track.title);
   const [artist, setArtist] = useState(
