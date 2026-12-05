@@ -28,19 +28,22 @@ import { resizeWindow } from './window-resize';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const iconPath = join(here, '..', '..', 'resources', 'hum.png');
-if (process.env['CADENCE_DATA_DIR'])
-  app.setPath('userData', process.env['CADENCE_DATA_DIR']);
-protocol.registerSchemesAsPrivileged([
-  {
-    scheme: 'cadence',
+const dataDirectory =
+  process.env['HUM_DATA_DIR'] || process.env['CADENCE_DATA_DIR'];
+if (dataDirectory) app.setPath('userData', dataDirectory);
+const mediaSchemes = ['hum', 'cadence'];
+const mediaSources = mediaSchemes.map((scheme) => `${scheme}:`).join(' ');
+protocol.registerSchemesAsPrivileged(
+  mediaSchemes.map((scheme) => ({
+    scheme,
     privileges: {
       standard: true,
       secure: true,
       stream: true,
       supportFetchAPI: true,
     },
-  },
-]);
+  })),
+);
 
 let controller: Controller;
 let libraryWindow: BrowserWindow | null = null;
@@ -98,7 +101,7 @@ function makeWindow(
       nodeIntegration: false,
       backgroundThrottling: role !== 'audio',
       autoplayPolicy: 'no-user-gesture-required',
-      additionalArguments: [`--cadence-role=${role}`],
+      additionalArguments: [`--hum-role=${role}`],
     },
   });
   if (role !== 'audio') uiWindows.add(win);
@@ -261,42 +264,44 @@ async function start(): Promise<void> {
       responseHeaders: {
         ...details.responseHeaders,
         'Content-Security-Policy': [
-          `default-src 'self'; script-src 'self'${devUrl ? " 'unsafe-inline'" : ''}; style-src 'self' 'unsafe-inline'; img-src 'self' cadence: data:; media-src cadence:; connect-src 'self'${devUrl ? ' ws://localhost:* ws://127.0.0.1:*' : ''}; object-src 'none'; base-uri 'none'; frame-src 'none'`,
+          `default-src 'self'; script-src 'self'${devUrl ? " 'unsafe-inline'" : ''}; style-src 'self' 'unsafe-inline'; img-src 'self' ${mediaSources} data:; media-src ${mediaSources}; connect-src 'self'${devUrl ? ' ws://localhost:* ws://127.0.0.1:*' : ''}; object-src 'none'; base-uri 'none'; frame-src 'none'`,
         ],
       },
     });
   });
-  await protocol.handle('cadence', async (request) => {
-    try {
-      const url = new URL(request.url);
-      const parts = url.pathname.split('/').filter(Boolean);
-      const [kind, encodedId] = parts;
-      if (
-        url.hostname !== 'media' ||
-        parts.length !== 2 ||
-        !encodedId ||
-        !['GET', 'HEAD'].includes(request.method)
-      ) {
-        return new Response('Not found', { status: 404 });
+  for (const scheme of mediaSchemes)
+    await protocol.handle(scheme, async (request) => {
+      try {
+        const url = new URL(request.url);
+        const parts = url.pathname.split('/').filter(Boolean);
+        const [kind, encodedId] = parts;
+        if (
+          url.hostname !== 'media' ||
+          parts.length !== 2 ||
+          !encodedId ||
+          !['GET', 'HEAD'].includes(request.method)
+        ) {
+          return new Response('Not found', { status: 404 });
+        }
+        const library = controller.library;
+        if (!library)
+          return new Response('No library selected', { status: 404 });
+        const id = decodeURIComponent(encodedId);
+        const path =
+          kind === 'track'
+            ? await library.trackPath(id)
+            : kind === 'artwork'
+              ? await library.artworkPath(id)
+              : null;
+        if (!path) return new Response('Not found', { status: 404 });
+        return await mediaResponse(path, request);
+      } catch (error) {
+        controller.report(
+          new Error(`Unable to open media: ${errorMessage(error)}`),
+        );
+        return new Response('Unable to open media', { status: 404 });
       }
-      const library = controller.library;
-      if (!library) return new Response('No library selected', { status: 404 });
-      const id = decodeURIComponent(encodedId);
-      const path =
-        kind === 'track'
-          ? await library.trackPath(id)
-          : kind === 'artwork'
-            ? await library.artworkPath(id)
-            : null;
-      if (!path) return new Response('Not found', { status: 404 });
-      return await mediaResponse(path, request);
-    } catch (error) {
-      controller.report(
-        new Error(`Unable to open media: ${errorMessage(error)}`),
-      );
-      return new Response('Unable to open media', { status: 404 });
-    }
-  });
+    });
 
   ipcMain.handle('app:state', (event) => {
     if (!uiWindows.has(BrowserWindow.fromWebContents(event.sender)!))

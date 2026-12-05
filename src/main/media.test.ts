@@ -7,7 +7,7 @@ import { mediaResponse, parseByteRange } from './media';
 let temporary: string;
 let file: string;
 beforeEach(async () => {
-  temporary = await mkdtemp(join(tmpdir(), 'cadence-media-'));
+  temporary = await mkdtemp(join(tmpdir(), 'HUM-media-'));
   file = join(temporary, 'song.wav');
   await writeFile(file, Buffer.from('0123456789'));
 });

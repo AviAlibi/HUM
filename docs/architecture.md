@@ -30,10 +30,15 @@ Electron main process
           v
 Persistent hidden audio renderer -> HTMLAudioElement
           |
-          | cadence://media/track/<id>
+          | hum://media/track/<id>
           v
 Main-process ID resolution -> bounded, seekable local file response
 ```
+
+Media URLs use the lowercase `hum:` scheme. Main also registers `cadence:` as a
+compatibility alias with identical privileges, CSP coverage and validated media
+handling. Renderer roles use `--hum-role`; preload also accepts the legacy
+`--cadence-role` argument. Existing profile/storage identities remain unchanged.
 
 The hidden audio window is not tied to visible UI lifetimes. Main/window close
 handlers hide visible windows; quitting flushes storage before destroying the

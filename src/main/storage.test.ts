@@ -4,16 +4,30 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { settingsSchema } from '../shared/contracts';
 import { readJson, writeJson } from './storage';
+import { Logger } from './logger';
 
 let temporary: string;
 beforeEach(async () => {
-  temporary = await mkdtemp(join(tmpdir(), 'cadence-storage-'));
+  temporary = await mkdtemp(join(tmpdir(), 'HUM-storage-'));
 });
 afterEach(async () => {
   await rm(temporary, { recursive: true, force: true });
 });
 
 describe('JSON storage', () => {
+  it('rotates renamed logs without changing existing legacy logs', async () => {
+    const previous = 'x'.repeat(2 * 1024 * 1024 + 1);
+    await writeFile(join(temporary, 'HUM.log'), previous);
+    await writeFile(join(temporary, 'cadence.log'), 'legacy log');
+    new Logger(temporary).write('info', 'new event');
+    expect(await readFile(join(temporary, 'HUM.log'), 'utf8')).toContain(
+      'INFO new event',
+    );
+    expect(await readFile(join(temporary, 'HUM.log.1'), 'utf8')).toBe(previous);
+    expect(await readFile(join(temporary, 'cadence.log'), 'utf8')).toBe(
+      'legacy log',
+    );
+  });
   it('replaces valid JSON and leaves no temporary files', async () => {
     const path = join(temporary, 'settings.json');
     await writeJson(path, settingsSchema.parse({}));
