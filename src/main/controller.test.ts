@@ -59,8 +59,8 @@ afterEach(async () => {
 
 const trackId = (index: number) => controller.state.tracks[index]!.id;
 
-describe('player commands and audio coordination', () => {
-  // Repeated durable artwork writes can exceed 5s on hosted macOS runners.
+// These integration tests repeatedly scan files and perform durable SQLite writes.
+describe('player commands and audio coordination', { timeout: 15_000 }, () => {
   it('keeps artwork opt-in and downloads only song covers without changing audio or replacing custom covers', async () => {
     const match: ArtworkMatch = {
       trackId: 1,

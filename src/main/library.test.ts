@@ -43,7 +43,8 @@ afterEach(async () => {
   await rm(temporary, { recursive: true, force: true });
 });
 
-describe('local library', () => {
+// These integration tests repeatedly scan files and perform durable SQLite writes.
+describe('local library', { timeout: 15_000 }, () => {
   it('normalizes shared artists, albums and embedded images without rewriting audio during scanning', async () => {
     const paths = ['First.mp3', 'Second.mp3'].map((name) =>
       join(library.musicDirectory, name),
