@@ -60,7 +60,12 @@ async function importAndQueue(
       throw new Error('The downloaded song is no longer in the library.');
   }
   signal.throwIfAborted();
-  app.queue.append(imported.id, 'end');
+  if (!app.queue.current && app.queue.upcoming.length === 0) {
+    app.queue.playNow(imported.id);
+    await app.playback.loadCurrent(true);
+  } else {
+    app.queue.append(imported.id, 'end');
+  }
   await app.saveSession();
   app.publish();
   return imported;

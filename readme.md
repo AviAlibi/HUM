@@ -143,8 +143,10 @@ automatic-artwork setting. A missing cover or lookup failure is reported in the
 same toast; the downloaded song remains in the library.
 
 As soon as the saved audio is indexed, its real local track ID is added to the
-end of the queue and the queue is saved. Library clears its search and returns
-to **All music** at that point; artwork lookup continues in the background.
+queue and the queue is saved. If the queue is empty, the downloaded song starts
+playing immediately; otherwise it is appended without interrupting playback.
+Library clears its search and returns to **All music** at that point; artwork
+lookup continues in the background.
 Quick Add closes immediately after selecting an online song, while downloading
 and queueing continue in the main process. Local Quick Add shortcuts are
 unchanged. Downloads run one at a time outside the playback/playlist command
@@ -330,6 +332,11 @@ Export-Certificate -Cert $cert -FilePath $public | Out-Null
 Import-Certificate -FilePath $public -CertStoreLocation Cert:\CurrentUser\Root | Out-Null
 Import-Certificate -FilePath $public -CertStoreLocation Cert:\CurrentUser\TrustedPublisher | Out-Null
 ```
+
+The setup saves the thumbprint for your Windows user. `npm.cmd run release:win`
+reads that saved value automatically; you do not need to set
+`CODE_SIGNING_THUMBPRINT` each time. The release script still requires that exact
+certificate and will not select another signing identity automatically.
 
 Windows may request approval when trusting the public certificate. Review its
 thumbprint and approve it yourself only if intended. Local release scripts never
