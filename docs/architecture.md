@@ -49,6 +49,8 @@ Windows resizing is temporarily unlocked so a fixed-size widget can shrink after
 expansion, then its original resizability is restored. The transition is awaited
 by the command handler, and repeated toggle clicks are disabled until it finishes.
 System reduced-motion preferences skip the animation.
+On Windows, showing the widget reapplies Electron's `screen-saver` topmost level
+so it stays above other topmost application windows.
 
 Windows uses a 51px native controls overlay above the renderer's 52px header
 divider. macOS uses traffic lights in the same header with left-side clearance;

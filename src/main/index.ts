@@ -15,6 +15,7 @@ import {
 import { secureDefaultSession } from '@main/security/session-security';
 import { createWindow } from '@main/windows/create-window';
 import { showLibrary } from '@main/windows/window-actions';
+import { showWidget } from '@main/windows/widget-window';
 import {
   cancelWidgetPositionSave,
   placeWidget,
@@ -34,7 +35,7 @@ function openWindows(): void {
   windows.audio = createWindow('audio');
   placeWidget(widget);
   rememberWidgetPosition(widget);
-  widget.once('ready-to-show', () => widget.showInactive());
+  widget.once('ready-to-show', () => showWidget(widget));
   library.once('ready-to-show', showLibrary);
   search.on('blur', () => runtime.searchFocus.blur(search));
 }
