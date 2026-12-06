@@ -38,7 +38,7 @@ async function importAndQueue(
     throw new Error(
       `${command.title} was saved to the previous library, but the music directory changed before it could be queued.`,
     );
-  await library.scan([savedPath], signal);
+  await library.scan([savedPath], signal, { includeExcluded: true });
   app.refreshLibraryState();
   const relativePath = portablePath(
     await realpath(library.musicDirectory),

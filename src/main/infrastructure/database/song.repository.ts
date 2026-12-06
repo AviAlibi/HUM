@@ -87,6 +87,16 @@ export function excludeSong(
     .run(libraryId, songId, date, date);
 }
 
+export function unexcludeSong(
+  connection: DatabaseSync,
+  libraryId: string,
+  songId: string,
+): void {
+  connection
+    .prepare('DELETE FROM song_exclusions WHERE library_id=? AND song_id=?')
+    .run(libraryId, songId);
+}
+
 export function setSongOverrides(
   connection: DatabaseSync,
   libraryId: string,

@@ -10,6 +10,7 @@ import type {
   Track,
   TrackMetadata,
 } from '@shared/contracts';
+import { trackMetadataSchema } from '@shared/contracts';
 import { now, transaction } from './database-primitives';
 import { migrateDatabase } from './database-schema';
 import { readDocument, writeDocument } from './document.repository';
@@ -26,6 +27,7 @@ import {
   readTrackMetadata,
   saveScannedSongs,
   setSongOverrides,
+  unexcludeSong,
   type ScannedSong,
   type SongOverrides,
 } from './song.repository';
@@ -34,6 +36,7 @@ import {
   findImage,
   findOwnerImage,
   listImages,
+  removeImageAndReferences,
   type ImageOwner,
 } from './image.repository';
 import {
@@ -100,6 +103,20 @@ export class AppDatabase {
   exclude(libraryId: string, songId: string): void {
     excludeSong(this.connection, libraryId, songId);
   }
+  unexcludeSong(libraryId: string, songId: string): void {
+    transaction(this.connection, () => {
+      unexcludeSong(this.connection, libraryId, songId);
+      const key = `metadata:${libraryId}`;
+      const metadata = this.read(key, trackMetadataSchema);
+      if (metadata?.removedTrackIds.includes(songId))
+        this.write(key, {
+          ...metadata,
+          removedTrackIds: metadata.removedTrackIds.filter(
+            (removedId) => removedId !== songId,
+          ),
+        });
+    });
+  }
   scanSongs(
     libraryId: string,
     songs: ScannedSong[],
@@ -130,6 +147,9 @@ export class AppDatabase {
   }
   image(libraryId: string, id: string): ImageAsset | null {
     return findImage(this.connection, libraryId, id);
+  }
+  removeImageAndReferences(libraryId: string, id: string): boolean {
+    return removeImageAndReferences(this.connection, libraryId, id);
   }
   imageFor(
     libraryId: string,
