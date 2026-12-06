@@ -274,17 +274,15 @@ Build macOS installers on macOS. Electron's first binary download must complete.
 Windows users run the EXE installer; Mac users open the matching DMG and drag
 `HUM.app` into Applications.
 
-To generate all three installers without owning both operating systems, open
-GitHub **Actions > Validate and package desktop app > Run workflow** and select
-the desired branch/tag. After all checks pass, download the `HUM-win-x64`,
-`HUM-mac-arm64` and `HUM-mac-x64` artifacts. Extract the artifact ZIP to obtain the
-EXE/DMG. These build artifacts expire after 14 days; upload installers to a GitHub
-Release for permanent distribution. Pushes and pull requests run the same checks.
-These development builds do not publish a Release or configure an update feed.
-The separate signed Windows release workflow below publishes version tags.
+Build release installers locally on the operating system they target. The signed
+Windows release process below builds and verifies the Windows x64 installer
+without GitHub Actions. It does not publish a GitHub Release or upload files.
 
-Before making a new version, update both manifests with
-`npm version patch --no-git-tag-version` (or `minor`), commit, then build.
+The repository's GitHub Actions workflows are separate and remain configured:
+validation runs on pushes and pull requests, and the signed release workflow runs
+when a `v*` tag is pushed. Local commands do not start Actions, but pushing a
+commit or tag can. Keep a local-only release commit and tag unpushed if Actions
+must not run.
 
 **Signing:** Ordinary Windows development packages are unsigned unless signing credentials are supplied,
 so SmartScreen can warn. Default macOS builds use an ad-hoc signature for testing,
@@ -307,11 +305,12 @@ Keep certificates, keys and passwords out of source control. The ordinary CI
 workflow intentionally does not receive signing secrets or produce notarized
 public releases; that step requires your Apple Developer credentials.
 
-### Signed Windows releases
+### Local signed Windows release
 
-`release:win` uses the existing Electron/electron-builder NSIS toolchain. Local
-and hosted builds use **the same certificate**, pinned by its thumbprint.
-Development commands (`dev`, `build`, `package:win`) still need no certificate.
+`release:win` uses the existing Electron/electron-builder NSIS toolchain to build
+and verify a Windows x64 installer on your Windows machine. It does not use
+GitHub Actions, publish a release or upload artifacts. Development commands
+(`dev`, `build`, `package:win`) still need no certificate.
 
 #### One-time certificate setup
 
@@ -339,20 +338,40 @@ Self-signing **does not establish public publisher trust or remove SmartScreen
 warnings**. Do not silently install this certificate on recipients' computers;
 any recipient trust decision needs an independently verified thumbprint.
 
-#### Local signed build (no publishing)
+#### Build a release
 
 ```powershell
 npm.cmd ci
+npm.cmd run format:check
+npm.cmd run test:desktop
+npm.cmd audit
+npm.cmd version patch --no-git-tag-version
+# Review the version change in package.json and package-lock.json.
+$version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+git add package.json package-lock.json
+git commit -m "chore: release v$version"
+git tag -a "v$version" -m "Hum v$version"
 npm.cmd run release:win
 # Or select another already-installed certificate and a fresh output directory:
 .\scripts\Release-Windows.ps1 -CertificateThumbprint $env:CODE_SIGNING_THUMBPRINT -OutputDirectory C:\Builds\Hum-new
 ```
+
+Use `minor` instead of `patch` when appropriate. Keep the release commit local
+and do not push it or its `v<version>` tag if Actions must not run. Commit the
+intended product changes before this version-bump commit. The release script
+runs the unit tests and production build (including type checking), then signs
+and verifies the packaged application.
 
 Output defaults to `release\windows-v<version>`: the signed installer, its
 post-signing blockmap, a **public-only** certificate, `SHA256SUMS.txt`, and the
 unpacked signed app. Existing output directories are rejected, not cleaned or
 overwritten. Failed builds leave their partial directory for inspection; choose
 a new directory for the next attempt.
+
+Inspect the installer and `SHA256SUMS.txt` before distributing the release
+files. The checksum manifest covers the installer, blockmap and public
+certificate. The release is not uploaded or published automatically; keep the
+files local or distribute them through a separately chosen channel.
 
 The app has no auto-updater. The release configuration opts out of
 electron-builder's update-manifest signing requirement; update manifests are not
@@ -378,68 +397,14 @@ The npm release/test commands enable repository scripts only inside their child
 PowerShell process; they do not change persistent execution policy. Direct script
 invocation must be permitted by your own or your organisation's PowerShell policy.
 
-#### GitHub configuration and automated releases
-
-Export **that same certificate**, not a newly generated CI identity, outside the
-repository. Read the password interactively so it does not enter shell history:
-
-```powershell
-$cert = Get-Item "Cert:\CurrentUser\My\$env:CODE_SIGNING_THUMBPRINT"
-$password = Read-Host 'PFX export password' -AsSecureString
-$pfx = Join-Path $env:USERPROFILE 'hum-code-signing.pfx'
-Export-PfxCertificate -Cert $cert -FilePath $pfx -Password $password | Out-Null
-$password.Dispose()
-Set-Clipboard -Value ([Convert]::ToBase64String([IO.File]::ReadAllBytes($pfx)))
-```
-
-In **Settings > Secrets and variables > Actions**, configure:
-
-- Secret **`CODE_SIGNING_CERT`**: paste the Base64 PFX from the clipboard.
-- Secret **`CODE_SIGNING_PASSWORD`**: the same PFX export password.
-- Repository variable **`CODE_SIGNING_THUMBPRINT`**: the certificate's thumbprint.
-
-Clear the clipboard after pasting (`Set-Clipboard -Value ''`). Never echo the
-PFX, password or Base64; never commit them or attach them to a Release. Keep any
-PFX backup outside the repository in secure storage. Private certificate formats
-and signing-secret files are ignored by Git.
-
-Merge the version bump (`npm version patch --no-git-tag-version`) and lockfile
-into **master**, then push an exact matching version tag, for example:
-
-```powershell
-git tag v0.5.1
-git push origin v0.5.1
-```
-
-**Signed Windows release** checks that the tagged commit is already on master
-and its tag matches the package version, tests/builds/signs/verifies, and publishes
-a new GitHub Release with the EXE, blockmap, public CER and checksums. Protect
-master and `v*` tags; restrict who can create release tags. Existing releases
-(including drafts) are never overwritten. Upload failures leave a draft for
-inspection rather than exposing an incomplete release; retries will refuse that
-draft, so resolve it explicitly before retrying.
-
-For a signed build **without publishing**, use
-**Actions > Signed Windows release > Run workflow > master**.
-Download `HUM-signed-windows` from the run's artifacts.
-Manual runs from other branches are rejected.
-
-Only this trusted, non-PR workflow receives publisher secrets, and only its
-signing step. The PFX is imported into CurrentUser\My, compared with the pinned
-thumbprint, then secret environment values and the temporary PFX are cleared
-before building. Disposable hosted Windows runners temporarily trust the public
-certificate in LocalMachine\Root and CurrentUser\TrustedPublisher for verification;
-new trust entries and the imported private key are removed in `finally`.
-Publication uses a separate job with no certificate secrets; builds have read-only
-repository permissions. The private key/PFX is never an uploaded artifact.
+Keep the certificate's private key and any PFX backup outside the repository in
+secure storage. The `.cer` included with the build is public-only; it does not
+make a self-signed certificate publicly trusted or remove SmartScreen warnings.
 
 `npm.cmd run test:signing` is an opt-in Windows integration test using a disposable
 test identity; locally it requires your approval to temporarily trust that test
-certificate, and cleans it up afterward. Hosted push validation additionally runs
-`npm run test:signing -- -Package`, testing both local-store and secret-import
-packaging, signer mismatch, tampering, missing timestamps, cleanup and overwrite
-rejection. Those test keys are unrelated to the publisher certificate; PRs receive
-no publisher signing secrets. Ordinary development tests remain unchanged.
+certificate, and cleans it up afterward. The test identity is unrelated to the
+release certificate. Ordinary development tests remain unchanged.
 
 The catalog, playlists, preferences and per-library queue snapshots live in
 `hum.sqlite` under Electron's user-data
