@@ -14,12 +14,17 @@ import { createHash, randomUUID } from 'node:crypto';
 import { Controller, type DesktopPorts } from './controller';
 import { settingsSchema, type AudioInstruction } from '@shared/contracts';
 import { AppDatabase } from '@main/infrastructure/database/app-database';
+import { downloadSong } from '@main/features/downloads/song-downloader';
 import {
   ArtworkClient,
   type ArtworkMatch,
   type OnlineImage,
 } from '@main/features/artwork/artwork-client';
-import { makeMusic, tinyPng } from '../../../tests/fixtures';
+import { makeMusic, silentWave, tinyPng } from '../../../tests/fixtures';
+
+vi.mock('@main/features/downloads/song-downloader', () => ({
+  downloadSong: vi.fn(),
+}));
 
 let temporary: string;
 let root: string;
@@ -119,6 +124,56 @@ describe('player commands and audio coordination', { timeout: 15_000 }, () => {
       controller.searchOnlineSongs('Rihanna', signal),
     ).rejects.toThrow('shut down');
   });
+
+  it('starts the first downloaded song immediately but appends later downloads without interrupting playback', async () => {
+    vi.spyOn(controller.artworkJobs, 'needsArtwork').mockReturnValue(false);
+    const firstPath = join(root, 'Music', 'Downloaded first.wav');
+    const secondPath = join(root, 'Music', 'Downloaded second.wav');
+    await writeFile(firstPath, silentWave());
+    await writeFile(secondPath, silentWave());
+    vi.mocked(downloadSong)
+      .mockResolvedValueOnce(firstPath)
+      .mockResolvedValueOnce(secondPath);
+
+    await controller.dispatch({
+      type: 'downloadSong',
+      title: 'Downloaded first',
+      artist: 'Artist',
+      album: 'Album',
+    });
+
+    const first = controller.state.tracks.find(
+      (track) => track.title === 'Downloaded first',
+    )!;
+    expect(controller.queue.current?.trackId).toBe(first.id);
+    expect(controller.queue.upcoming).toHaveLength(0);
+    expect(instructions.at(-1)).toMatchObject({
+      type: 'load',
+      autoplay: true,
+    });
+
+    await controller.dispatch({ type: 'playNow', trackId: trackId(0) });
+    const current = controller.queue.current;
+    const playbackId = controller.state.playbackId;
+    const instructionCount = instructions.length;
+    await controller.dispatch({
+      type: 'downloadSong',
+      title: 'Downloaded second',
+      artist: 'Artist',
+      album: 'Album',
+    });
+
+    const second = controller.state.tracks.find(
+      (track) => track.title === 'Downloaded second',
+    )!;
+    expect(controller.queue.current).toEqual(current);
+    expect(controller.queue.upcoming.map((entry) => entry.trackId)).toContain(
+      second.id,
+    );
+    expect(controller.state.playbackId).toBe(playbackId);
+    expect(instructions).toHaveLength(instructionCount);
+  });
+
   it('keeps artwork opt-in and downloads only song covers without changing audio or replacing custom covers', async () => {
     const match: ArtworkMatch = {
       trackId: 1,

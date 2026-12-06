@@ -20,8 +20,13 @@ if ($version -notmatch '^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$
     $versions[1] -ne $version -or $versions[2] -ne $version) {
     throw 'package.json and package-lock.json must have the same valid release version.'
 }
+if ([string]::IsNullOrWhiteSpace($CertificateThumbprint)) {
+    $CertificateThumbprint = [Environment]::GetEnvironmentVariable('CODE_SIGNING_THUMBPRINT', 'User')
+}
 $thumbprint = ($CertificateThumbprint -replace '\s', '').ToUpperInvariant()
-if ($thumbprint -notmatch '^[0-9A-F]{40}$') { throw 'Set the expected CODE_SIGNING_THUMBPRINT.' }
+if ($thumbprint -notmatch '^[0-9A-F]{40}$') {
+    throw 'No valid signing thumbprint is configured. Run the one-time certificate setup in readme.md.'
+}
 if (-not $OutputDirectory) { $OutputDirectory = Join-Path $root "release\windows-v$version" }
 $output = [IO.Path]::GetFullPath($OutputDirectory)
 if (Test-Path -LiteralPath $output) { throw 'Release output already exists. Choose a new version or a new output directory; nothing was overwritten.' }
