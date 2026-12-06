@@ -352,7 +352,7 @@ npm.cmd ci
 npm.cmd run format:check
 npm.cmd run test:desktop
 npm.cmd audit
-npm.cmd version patch --no-git-tag-version
+npm.cmd run bump -- patch
 # Review the version change in package.json and package-lock.json.
 $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
 git add package.json package-lock.json
@@ -363,11 +363,12 @@ npm.cmd run release:win
 .\scripts\Release-Windows.ps1 -CertificateThumbprint $env:CODE_SIGNING_THUMBPRINT -OutputDirectory C:\Builds\Hum-new
 ```
 
-Use `minor` instead of `patch` when appropriate. Keep the release commit local
-and do not push it or its `v<version>` tag if Actions must not run. Commit the
-intended product changes before this version-bump commit. The release script
-runs the unit tests and production build (including type checking), then signs
-and verifies the packaged application.
+Use `npm.cmd run bump -- major` or `npm.cmd run bump -- minor` when appropriate.
+The `bump` script updates both package manifests without creating a git tag.
+Keep the release commit local and do not push it or its `v<version>` tag if
+Actions must not run. Commit the intended product changes before this
+version-bump commit. The release script runs the unit tests and production build
+(including type checking), then signs and verifies the packaged application.
 
 Output defaults to `release\windows-v<version>`: the signed installer, its
 post-signing blockmap, a **public-only** certificate, `SHA256SUMS.txt`, and the

@@ -1,6 +1,6 @@
 {
   "name": "hum-music-player",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "description": "hum - User First, always.",
   "main": "./out/main/index.js",
   "author": "AviAlibi",
@@ -22,6 +22,7 @@
     "package:win": "npm run build && electron-builder --win nsis --publish never",
     "package:mac": "npm run build && electron-builder --mac dmg --publish never",
     "release:win": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Release-Windows.ps1",
+    "bump": "npm version --no-git-tag-version",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
