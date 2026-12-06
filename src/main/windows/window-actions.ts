@@ -8,6 +8,7 @@ import {
   expandedWidgetHeight,
   widgetWidth,
 } from './widget-size';
+import { showWidget } from './widget-window';
 
 export function showLibrary(): void {
   const library = runtime.windows.library;
@@ -69,7 +70,7 @@ export function showSearch(): void {
 export function toggleWidget(): void {
   const widget = runtime.windows.widget;
   if (widget?.isVisible()) widget.hide();
-  else widget?.showInactive();
+  else if (widget) showWidget(widget);
 }
 
 export async function expandWidget(expanded: boolean): Promise<void> {
