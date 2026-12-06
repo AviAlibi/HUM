@@ -141,17 +141,27 @@ export function Library({
               <div>
                 <h2>Choose a music directory</h2>
                 <p>
-                  Choose a parent directory to get started. Your files stay on
-                  your computer.
+                  Suggested parent folder:{' '}
+                  <strong>{state.suggestedLibraryRoot}</strong>. hum creates
+                  Music, Playlists, Images and logs inside it.
                 </p>
               </div>
-              <button
-                className="button primary"
-                disabled={state.busy}
-                onClick={() => void run({ type: 'chooseRoot' })}
-              >
-                Choose directory
-              </button>
+              <div className="button-row">
+                <button
+                  className="button primary"
+                  disabled={state.busy}
+                  onClick={() => void run({ type: 'useSuggestedRoot' })}
+                >
+                  Use suggested folder
+                </button>
+                <button
+                  className="button secondary"
+                  disabled={state.busy}
+                  onClick={() => void run({ type: 'chooseRoot' })}
+                >
+                  Choose directory
+                </button>
+              </div>
             </div>
           )}
           {page === 'library' && (

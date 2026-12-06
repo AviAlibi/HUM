@@ -6,6 +6,7 @@ import { QueuePanel } from '../src/renderer/src/features/playback';
 import { TrackEditor } from '../src/renderer/src/features/library';
 import { Settings } from '../src/renderer/src/features/settings';
 import { createPlayer, tracks } from './player';
+import { settingsSchema } from '../src/shared/contracts';
 import type {
   Command,
   MetadataSuggestionResult,
@@ -15,6 +16,26 @@ import type {
 
 const alpha = tracks[0]!;
 const bravo = tracks[1]!;
+
+describe('first-run library setup', () => {
+  it('shows the suggested location and lets users accept it or choose another', () => {
+    const player = createPlayer({ settings: settingsSchema.parse({}) });
+    player.mount(<Library />);
+    cy.get('.welcome-banner').should(
+      'contain.text',
+      player.state.suggestedLibraryRoot,
+    );
+    cy.get('@execute').should('not.have.been.called');
+    cy.contains('button', 'Use suggested folder').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'useSuggestedRoot',
+    });
+    cy.contains('button', 'Choose directory').click();
+    cy.get('@execute').should('have.been.calledWithExactly', {
+      type: 'chooseRoot',
+    });
+  });
+});
 
 describe('local-first online song search', () => {
   const external: OnlineSong = {

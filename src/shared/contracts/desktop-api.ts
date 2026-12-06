@@ -23,6 +23,7 @@ export interface Notice {
 
 /** Snapshot published from the main process to every UI window. */
 export interface AppState {
+  suggestedLibraryRoot: string;
   loopQueue: boolean;
   playlistPlayback: PlaylistPlayback | null;
   artists: Artist[];

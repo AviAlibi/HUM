@@ -6,6 +6,7 @@ import {
   mkdir,
   writeFile,
   readFile,
+  access,
 } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -32,6 +33,7 @@ beforeEach(async () => {
   await makeMusic(root);
   instructions = [];
   ports = {
+    suggestedLibraryRoot: join(temporary, 'suggested-library'),
     publish: () => {},
     progress: () => {},
     audio: (instruction) => {
@@ -65,6 +67,38 @@ const trackId = (index: number) => controller.state.tracks[index]!.id;
 
 // These integration tests repeatedly scan files and perform durable SQLite writes.
 describe('player commands and audio coordination', { timeout: 15_000 }, () => {
+  it('creates the suggested library only when selected and restores it on restart', async () => {
+    const dataDirectory = join(temporary, 'first-run-data');
+    let firstRun = new Controller(dataDirectory, ports, artwork);
+    try {
+      await firstRun.initialize();
+      expect(firstRun.state.settings.libraryRoot).toBeNull();
+      await expect(access(ports.suggestedLibraryRoot)).rejects.toThrow();
+      await firstRun.dispatch({ type: 'useSuggestedRoot' });
+      expect(firstRun.state.settings.libraryRoot).toBe(
+        ports.suggestedLibraryRoot,
+      );
+      await expect(
+        access(join(ports.suggestedLibraryRoot, 'Music')),
+      ).resolves.toBeUndefined();
+      await firstRun.shutdown();
+      firstRun = new Controller(dataDirectory, ports, artwork);
+      await firstRun.initialize();
+      expect(firstRun.library?.root).toBe(ports.suggestedLibraryRoot);
+    } finally {
+      await firstRun.shutdown();
+    }
+  });
+
+  it('does not replace an existing library with the suggested one', async () => {
+    await expect(
+      controller.dispatch({ type: 'useSuggestedRoot' }),
+    ).rejects.toThrow('A music directory is already selected.');
+    expect(controller.library?.root).toBe(root);
+    expect(controller.state.settings.libraryRoot).toBe(root);
+    await expect(access(ports.suggestedLibraryRoot)).rejects.toThrow();
+  });
+
   it('does not serialize online search with local queue edits and rejects searches after shutdown', async () => {
     const pending: { resolve?: (songs: []) => void } = {};
     vi.spyOn(artwork, 'searchSongs').mockImplementation(

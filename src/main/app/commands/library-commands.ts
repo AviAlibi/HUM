@@ -4,6 +4,7 @@ import type { CommandHandlers } from './command-handler';
 
 type LibraryCommand =
   | 'chooseRoot'
+  | 'useSuggestedRoot'
   | 'rescan'
   | 'updateTrackDetails'
   | 'findArtwork'
@@ -20,6 +21,12 @@ export const libraryCommands: CommandHandlers<LibraryCommand> = {
   async chooseRoot(app) {
     const root = await app.ports.chooseDirectory();
     if (root) await openLibrary(app, root);
+    return 'done';
+  },
+  async useSuggestedRoot(app) {
+    if (app.state.settings.libraryRoot)
+      throw new Error('A music directory is already selected.');
+    await openLibrary(app, app.ports.suggestedLibraryRoot);
     return 'done';
   },
   async rescan(app) {

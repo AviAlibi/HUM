@@ -5,6 +5,7 @@ import { shortcutsSchema } from './settings';
 /** Every action a renderer may request; validated again in the main process. */
 export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('chooseRoot') }),
+  z.object({ type: z.literal('useSuggestedRoot') }),
   z.object({ type: z.literal('rescan') }),
   z.object({ type: z.literal('importMusic') }),
   trackDetailsSchema.extend({

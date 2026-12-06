@@ -1,4 +1,4 @@
-import { dialog } from 'electron';
+import { app, dialog } from 'electron';
 
 const audioExtensions = [
   'mp3',
@@ -14,6 +14,7 @@ const audioExtensions = [
 export async function chooseLibraryDirectory(): Promise<string | null> {
   const result = await dialog.showOpenDialog({
     title: 'Choose your music library parent folder',
+    defaultPath: app.getPath('music'),
     properties: ['openDirectory', 'createDirectory'],
   });
   return result.canceled ? null : (result.filePaths[0] ?? null);

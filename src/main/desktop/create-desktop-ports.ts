@@ -1,4 +1,5 @@
 import { app, shell } from 'electron';
+import { join } from 'node:path';
 import type { DesktopPorts } from '@main/app/controller';
 import {
   closeSearch,
@@ -17,6 +18,7 @@ import {
 /** Connects the controller to Electron windows, dialogs and the OS shell. */
 export function createDesktopPorts(): DesktopPorts {
   return {
+    suggestedLibraryRoot: join(app.getPath('music'), 'Hum Library'),
     publish: (state) => broadcast('app:state', state),
     progress: (progress) => broadcast('app:progress', progress),
     audio: (instruction) =>
