@@ -48,6 +48,7 @@ export class Controller implements ControllerContext {
   library: Library | null = null;
   shortcuts: ShortcutManager | null = null;
   state: AppState = {
+    suggestedLibraryRoot: '',
     loopQueue: false,
     playlistPlayback: null,
     settings: settingsSchema.parse({}),
@@ -78,6 +79,7 @@ export class Controller implements ControllerContext {
     readonly ports: DesktopPorts,
     readonly artworkClient = new ArtworkClient(),
   ) {
+    this.state.suggestedLibraryRoot = ports.suggestedLibraryRoot;
     this.logger = new Logger(join(dataDirectory, 'logs'));
     this.database = new AppDatabase(join(dataDirectory, 'hum.sqlite'));
     this.notices = new NoticeCenter(this);

@@ -6,6 +6,7 @@ import type {
 
 /** Everything the controller needs from Electron, injected so tests can fake it. */
 export interface DesktopPorts {
+  readonly suggestedLibraryRoot: string;
   publish(state: AppState): void;
   progress(progress: PlaybackProgress): void;
   audio(instruction: AudioInstruction): void;

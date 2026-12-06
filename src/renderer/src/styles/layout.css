@@ -132,10 +132,11 @@ nav button span {
   color: var(--muted);
   margin-top: 5px;
   max-width: 330px;
+  overflow-wrap: anywhere;
 }
 .welcome-icon {
   color: var(--accent);
 }
-.welcome-banner > .button {
+.welcome-banner > .button-row {
   margin-left: auto;
 }

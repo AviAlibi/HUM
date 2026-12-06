@@ -25,6 +25,7 @@ export function createPlayer(
   platform: 'win32' | 'darwin' = 'win32',
 ) {
   let state: AppState = {
+    suggestedLibraryRoot: 'C:\\Users\\Example\\Music\\Hum Library',
     settings: settingsSchema.parse({ libraryRoot: 'C:\\hum-ui-test-library' }),
     tracks,
     playlists: [],
