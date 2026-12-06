@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { imageSchema, type ImageAsset } from '@shared/contracts';
-import { transaction } from './database-primitives';
+import { now, transaction } from './database-primitives';
 
 export type ImageOwner = 'song' | 'artist' | 'album' | 'playlist';
 
@@ -88,5 +88,30 @@ export function attachOwnerImage(
       )
       .run(image.id, ownerUpdatedAt, libraryId, ownerId);
     if (!result.changes) throw new Error(`${owner} not found.`);
+  });
+}
+
+export function removeImageAndReferences(
+  connection: DatabaseSync,
+  libraryId: string,
+  imageId: string,
+): boolean {
+  return transaction(connection, () => {
+    const image = connection
+      .prepare('SELECT 1 FROM images WHERE library_id=? AND id=?')
+      .get(libraryId, imageId);
+    if (!image) return false;
+    const updatedAt = now();
+    for (const table of Object.values(ownerTables)) {
+      connection
+        .prepare(
+          `UPDATE ${table} SET image_id=NULL,updated_at=? WHERE library_id=? AND image_id=?`,
+        )
+        .run(updatedAt, libraryId, imageId);
+    }
+    const result = connection
+      .prepare('DELETE FROM images WHERE library_id=? AND id=?')
+      .run(libraryId, imageId);
+    return result.changes > 0;
   });
 }

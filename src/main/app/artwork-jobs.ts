@@ -70,15 +70,27 @@ export class ArtworkJobs {
 
   /** Looks up one song (replacing local art) or, without `trackId`, every song missing art. */
   start(trackId?: string, automatic = false): void {
+    this.startTargets(trackId ? [trackId] : undefined, automatic);
+  }
+
+  /** Starts an immediate lookup for tracks whose saved artwork file disappeared. */
+  startForTracks(trackIds: string[]): void {
+    if (trackIds.length) this.startTargets(trackIds, false);
+  }
+
+  private startTargets(
+    trackIds: string[] | undefined,
+    automatic: boolean,
+  ): void {
     const library = this.app.requireLibrary();
-    const replaceLocal = !!trackId && !automatic;
+    const replaceLocal = !!trackIds && !automatic;
     if (this.job)
       throw new Error(
         'Artwork lookup is already running. Cancel it before starting another.',
       );
     const targets = this.selectTargets(
       library,
-      trackId,
+      trackIds,
       automatic,
       replaceLocal,
     );
@@ -105,7 +117,7 @@ export class ArtworkJobs {
 
   private selectTargets(
     library: Library,
-    trackId: string | undefined,
+    trackIds: string[] | undefined,
     automatic: boolean,
     replaceLocal: boolean,
   ): ArtworkTarget[] {
@@ -115,11 +127,12 @@ export class ArtworkJobs {
         .artists(library.libraryId)
         .map((artist) => [artist.id, artist.name]),
     );
-    const selected = trackId
-      ? library.tracks.filter((track) => track.id === trackId)
+    const selected = trackIds
+      ? library.tracks.filter((track) => trackIds.includes(track.id))
       : library.tracks;
-    if (trackId && !selected.length) throw new Error('Song not found.');
-    if (trackId && selected[0]?.artist === 'Unknown artist')
+    if (trackIds && selected.length !== new Set(trackIds).size)
+      throw new Error('Song not found.');
+    if (trackIds && selected.some((track) => track.artist === 'Unknown artist'))
       throw new Error('Set the song artist before finding artwork.');
     return selected
       .filter(

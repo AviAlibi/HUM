@@ -86,11 +86,19 @@ export class Library {
     }
   }
 
-  /** Rescans the whole Music folder, or only `files` when songs were just added. */
-  async scan(files?: string[], signal?: AbortSignal): Promise<void> {
+  /**
+   * Rescans the whole Music folder, or only `files` when songs were just added.
+   * Explicit imports can opt back into files previously removed from the library.
+   */
+  async scan(
+    files?: string[],
+    signal?: AbortSignal,
+    options: { includeExcluded?: boolean } = {},
+  ): Promise<void> {
     signal?.throwIfAborted();
     const metadata = await this.trackMetadata();
     const removed = new Set(metadata.removedTrackIds);
+    const includeExcluded = options.includeExcluded ?? false;
     const songs: ScannedSong[] = [];
     const covers = new Map<string, Buffer>();
     const scanFile = async (
@@ -98,7 +106,9 @@ export class Library {
       relativePath = portablePath(this.musicDirectory, path),
     ): Promise<void> => {
       signal?.throwIfAborted();
-      if (removed.has(songId(relativePath))) return;
+      const id = songId(relativePath);
+      const wasExcluded = removed.has(id);
+      if (wasExcluded && !includeExcluded) return;
       const { song, cover } = await readSongFile(
         path,
         relativePath,
@@ -106,6 +116,13 @@ export class Library {
         this.warn,
         signal,
       );
+      if (wasExcluded) {
+        this.database.unexcludeSong(this.libraryId, id);
+        removed.delete(id);
+        metadata.removedTrackIds = metadata.removedTrackIds.filter(
+          (removedId) => removedId !== id,
+        );
+      }
       songs.push(song);
       if (cover) covers.set(song.id, cover);
     };
@@ -350,10 +367,28 @@ export class Library {
     return true;
   }
 
-  async imagePath(id: string): Promise<string> {
+  async imagePath(id: string): Promise<string | null> {
     const image = this.database.image(this.libraryId, id);
-    if (!image) throw new Error('Image not found.');
-    return verifiedPath(this.root, image.relativePath);
+    if (!image) return null;
+    const root = await realpath(this.root);
+    try {
+      return await verifiedPath(root, image.relativePath);
+    } catch (error) {
+      if (!(
+        error instanceof Error &&
+        'code' in error &&
+        error.code === 'ENOENT'
+      ))
+        throw error;
+      if (this.database.removeImageAndReferences(this.libraryId, id)) {
+        this.refreshTracks();
+        this.playlists = this.database.playlists(this.libraryId);
+        this.warn(
+          `Artwork file is missing; cleared its image reference: ${image.relativePath}`,
+        );
+      }
+      return null;
+    }
   }
 
   async importFiles(paths: string[]): Promise<number> {

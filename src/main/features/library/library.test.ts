@@ -14,6 +14,7 @@ import { join } from 'node:path';
 import { createHash, randomUUID } from 'node:crypto';
 import { Library } from './library';
 import { containedPath, verifiedPath } from './library-paths';
+import { trackMetadataSchema } from '@shared/contracts';
 import {
   makeMusic,
   silentWave,
@@ -200,10 +201,37 @@ describe('local library', { timeout: 15_000 }, () => {
     expect(await readFile(path)).toEqual(original);
     const cached = database.imageFor(library.libraryId, 'song', track.id)!;
     expect(cached.relativePath).toContain(`Images/song/${track.id}/`);
-    expect(await readFile(await library.imagePath(cached.id))).toEqual(tinyPng);
+    const cachedPath = await library.imagePath(cached.id);
+    if (!cachedPath)
+      throw new Error('The saved artwork path was not resolved.');
+    expect(await readFile(cachedPath)).toEqual(tinyPng);
     await library.scan();
     expect(library.tracks[0]!.imageId).toBe(cached.id);
     expect(await readFile(path)).toEqual(original);
+  });
+
+  it('clears stale image references when an artwork file is missing', async () => {
+    await makeMusic(library.root);
+    await library.scan();
+    const track = library.tracks[0]!;
+    const source = join(temporary, 'image.png');
+    await writeFile(source, tinyPng);
+    await library.setEntityImage('song', track.id, source);
+    const image = database.imageFor(library.libraryId, 'song', track.id)!;
+    const imagePath = await library.imagePath(image.id);
+    if (!imagePath) throw new Error('The saved artwork path was not resolved.');
+    await rm(imagePath);
+
+    await expect(library.imagePath(image.id)).resolves.toBeNull();
+
+    expect(database.imageFor(library.libraryId, 'song', track.id)).toBeNull();
+    expect(database.image(library.libraryId, image.id)).toBeNull();
+    expect(
+      library.tracks.find((song) => song.id === track.id)?.imageId,
+    ).toBeNull();
+    expect(warnings).toContain(
+      `Artwork file is missing; cleared its image reference: ${image.relativePath}`,
+    );
   });
 
   // Scanning and durable catalog writes can exceed 5s on hosted macOS runners.
@@ -347,6 +375,33 @@ describe('local library', { timeout: 15_000 }, () => {
       'Song not found',
     );
     expect(warnings).toEqual([]);
+  });
+
+  it('re-includes an excluded song when explicitly importing its file', async () => {
+    await makeMusic(library.root);
+    await library.scan();
+    const removed = library.tracks[0]!;
+    const path = join(library.musicDirectory, removed.relativePath);
+    await library.removeTrack(removed.id);
+    database.write(`metadata:${library.libraryId}`, {
+      version: 1,
+      tracks: {},
+      removedTrackIds: [removed.id],
+    });
+
+    await library.scan([path]);
+    expect(library.tracks.some((track) => track.id === removed.id)).toBe(false);
+
+    await library.scan([path], undefined, { includeExcluded: true });
+
+    expect(library.tracks.some((track) => track.id === removed.id)).toBe(true);
+    expect(database.metadata(library.libraryId).removedTrackIds).not.toContain(
+      removed.id,
+    );
+    expect(
+      database.read(`metadata:${library.libraryId}`, trackMetadataSchema)
+        ?.removedTrackIds,
+    ).not.toContain(removed.id);
   });
 
   it('rejects invalid edits and failed writes without publishing unsaved changes', async () => {

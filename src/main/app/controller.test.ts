@@ -14,7 +14,9 @@ import { createHash, randomUUID } from 'node:crypto';
 import { Controller, type DesktopPorts } from './controller';
 import { settingsSchema, type AudioInstruction } from '@shared/contracts';
 import { AppDatabase } from '@main/infrastructure/database/app-database';
+import { runtime } from '@main/desktop/desktop-runtime';
 import { downloadSong } from '@main/features/downloads/song-downloader';
+import { handleMediaRequest } from '@main/protocol/media-protocol';
 import {
   ArtworkClient,
   type ArtworkMatch,
@@ -63,6 +65,7 @@ beforeEach(async () => {
   await controller.dispatch({ type: 'chooseRoot' });
 });
 afterEach(async () => {
+  if (runtime.controller === controller) runtime.controller = null;
   await controller.shutdown();
   vi.restoreAllMocks();
   await rm(temporary, { recursive: true, force: true });
@@ -172,6 +175,82 @@ describe('player commands and audio coordination', { timeout: 15_000 }, () => {
     );
     expect(controller.state.playbackId).toBe(playbackId);
     expect(instructions).toHaveLength(instructionCount);
+  });
+
+  it('re-imports and plays a downloaded file that was previously removed from the library', async () => {
+    vi.spyOn(controller.artworkJobs, 'needsArtwork').mockReturnValue(false);
+    const removed = controller.state.tracks[0]!;
+    const savedPath = join(root, 'Music', removed.relativePath);
+    await controller.dispatch({ type: 'removeTrack', trackId: removed.id });
+    vi.mocked(downloadSong).mockResolvedValue(savedPath);
+
+    await controller.dispatch({
+      type: 'downloadSong',
+      title: 'Disturbia',
+      artist: 'Rihanna',
+      album: 'Good Girl Gone Bad',
+    });
+
+    const imported = controller.state.tracks.find(
+      (track) => track.id === removed.id,
+    );
+    expect(imported?.title).toBe('Disturbia');
+    expect(controller.queue.current?.trackId).toBe(removed.id);
+    expect(instructions.at(-1)).toMatchObject({
+      type: 'load',
+      autoplay: true,
+    });
+  });
+
+  it('automatically looks up replacement artwork after clearing a missing image', async () => {
+    const id = trackId(0);
+    await controller.dispatch({
+      type: 'updateTrackDetails',
+      trackId: id,
+      title: 'Song',
+      artist: 'Artist',
+    });
+    const track = controller.state.tracks.find((song) => song.id === id)!;
+    const source = join(temporary, 'custom-cover.png');
+    await writeFile(source, tinyPng);
+    await controller.library!.setEntityImage('song', track.id, source);
+    const missing = controller.database.imageFor(
+      controller.library!.libraryId,
+      'song',
+      track.id,
+    )!;
+    const path = await controller.library!.imagePath(missing.id);
+    if (!path) throw new Error('The saved artwork path was not resolved.');
+    await unlink(path);
+    const replacement: OnlineImage = {
+      data: tinyPng,
+      provider: 'deezer',
+      sourceUrl:
+        'https://cdn-images.dzcdn.net/images/cover/replacement/image.jpg',
+      sourcePage: 'https://www.deezer.com/album/3',
+    };
+    const findArtwork = vi
+      .spyOn(controller.artworkJobs, 'findArtwork')
+      .mockResolvedValue(replacement);
+    runtime.controller = controller;
+
+    const response = await handleMediaRequest(
+      new Request(`https://media/image/${missing.id}`),
+    );
+    await controller.artworkJobs.settled();
+
+    expect(response.status).toBe(404);
+    expect(findArtwork).toHaveBeenCalledWith(
+      expect.objectContaining({ id: track.id }),
+      expect.any(AbortSignal),
+    );
+    expect(
+      controller.database.imageFor(
+        controller.library!.libraryId,
+        'song',
+        track.id,
+      )?.sourceUrl,
+    ).toBe(replacement.sourceUrl);
   });
 
   it('keeps artwork opt-in and downloads only song covers without changing audio or replacing custom covers', async () => {

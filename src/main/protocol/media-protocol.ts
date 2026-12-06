@@ -23,7 +23,7 @@ export function registerMediaSchemes(): void {
   );
 }
 
-async function handleMediaRequest(request: Request): Promise<Response> {
+export async function handleMediaRequest(request: Request): Promise<Response> {
   try {
     const url = new URL(request.url);
     const parts = url.pathname.split('/').filter(Boolean);
@@ -36,9 +36,17 @@ async function handleMediaRequest(request: Request): Promise<Response> {
     ) {
       return new Response('Not found', { status: 404 });
     }
-    const library = controller().library;
+    const app = controller();
+    const library = app.library;
     if (!library) return new Response('No library selected', { status: 404 });
     const id = decodeURIComponent(encodedId);
+    const image =
+      kind === 'image' ? app.database.image(library.libraryId, id) : null;
+    const affectedTrackIds = image
+      ? library.tracks
+          .filter((track) => track.imageId === id)
+          .map((track) => track.id)
+      : [];
     const path =
       kind === 'track'
         ? await library.trackPath(id)
@@ -47,11 +55,44 @@ async function handleMediaRequest(request: Request): Promise<Response> {
           : kind === 'image'
             ? await library.imagePath(id)
             : null;
-    if (!path) return new Response('Not found', { status: 404 });
+    if (!path) {
+      if (kind === 'image') {
+        app.refreshLibraryState();
+        app.publish();
+        if (image && !app.database.image(library.libraryId, id))
+          retryArtworkLookup(app, library, affectedTrackIds);
+      }
+      return new Response('Not found', { status: 404 });
+    }
     return await mediaResponse(path, request);
   } catch (error) {
     report(new Error(`Unable to open media: ${errorMessage(error)}`));
     return new Response('Unable to open media', { status: 404 });
+  }
+}
+
+function retryArtworkLookup(
+  app: ReturnType<typeof controller>,
+  library: NonNullable<ReturnType<typeof controller>['library']>,
+  trackIds: string[],
+): void {
+  if (!trackIds.length || app.closed || app.library !== library) return;
+  if (app.artworkJobs.running) {
+    void app.artworkJobs.settled().then(
+      () => retryArtworkLookup(app, library, trackIds),
+      (error: unknown) => report(error),
+    );
+    return;
+  }
+  try {
+    app.artworkJobs.startForTracks(trackIds);
+  } catch (error) {
+    report(
+      new Error(
+        `Could not automatically find replacement artwork: ${errorMessage(error)}`,
+        { cause: error },
+      ),
+    );
   }
 }
 
