@@ -1,5 +1,6 @@
 import { mkdtemp, realpath, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
+import { app } from 'electron';
 import ffmpegPath from 'ffmpeg-static';
 import { YtDlp, type Download, type VideoProgress } from 'ytdlp-nodejs';
 import type { OnlineSong } from '@shared/contracts';
@@ -7,7 +8,8 @@ import type { Library } from '@main/features/library/library';
 import { containedPath } from '@main/features/library/library-paths';
 import {
   stopDownload,
-  unpackedBinaryPath,
+  resolveFFmpegBinaryPath,
+  resolveYtDlpBinaryPath,
   verifyBinary,
 } from './downloader-binaries';
 
@@ -26,13 +28,18 @@ export async function downloadSong(
   signal.throwIfAborted();
   const targetFolder = await realpath(library.musicDirectory);
   containedPath(await realpath(library.root), targetFolder);
-  if (!ffmpegPath)
-    throw new Error('FFmpeg is not available for this platform.');
-  const resolvedFfmpegPath = unpackedBinaryPath(ffmpegPath);
-  const ytdlp = new YtDlp({ ffmpegPath: resolvedFfmpegPath });
-  ytdlp.binaryPath = unpackedBinaryPath(ytdlp.binaryPath);
+  const userDataPath = app.getPath('userData');
+  const [resolvedFfmpegPath, resolvedYtDlpPath] = await Promise.all([
+    resolveFFmpegBinaryPath(ffmpegPath, userDataPath),
+    resolveYtDlpBinaryPath(userDataPath),
+  ]);
+  signal.throwIfAborted();
+  const ytdlp = new YtDlp({
+    binaryPath: resolvedYtDlpPath,
+    ffmpegPath: resolvedFfmpegPath,
+  });
   await Promise.all([
-    verifyBinary('yt-dlp', ytdlp.binaryPath, '--version', signal),
+    verifyBinary('yt-dlp', resolvedYtDlpPath, '--version', signal, 60_000),
     verifyBinary('FFmpeg', resolvedFfmpegPath, '-version', signal),
   ]);
 
