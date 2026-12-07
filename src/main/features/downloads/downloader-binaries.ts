@@ -1,8 +1,63 @@
+import { constants } from 'node:fs';
+import { access } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
+import { join } from 'node:path';
 import { promisify } from 'node:util';
-import type { Download } from 'ytdlp-nodejs';
+import { helpers, type Download } from 'ytdlp-nodejs';
 import { errorMessage } from '@shared/utils/error-message';
 const execFileAsync = promisify(execFile);
+const verifiedBinaries = new Set<string>();
+
+/** Uses the packaged binary or the checksum-aware updater when it is missing. */
+export async function resolveYtDlpBinaryPath(outDir: string): Promise<string> {
+  const bundledPath = helpers.findYtdlpBinary();
+  if (bundledPath) {
+    const unpackedPath = unpackedBinaryPath(bundledPath);
+    try {
+      await access(unpackedPath, constants.X_OK);
+      return unpackedPath;
+    } catch (error) {
+      if (
+        !(error instanceof Error) ||
+        !('code' in error) ||
+        error.code !== 'ENOENT'
+      )
+        throw error;
+    }
+  }
+
+  return (await helpers.downloadYtDlpVerified(join(outDir, 'yt-dlp'))).path;
+}
+
+/** Uses a packaged FFmpeg binary or downloads one to the app data directory. */
+export async function resolveFFmpegBinaryPath(
+  ffmpegStaticPath: string | null,
+  outDir: string,
+): Promise<string> {
+  const bundledPaths = [ffmpegStaticPath, helpers.findFFmpegBinary()];
+  for (const bundledPath of bundledPaths) {
+    if (!bundledPath) continue;
+    const unpackedPath = unpackedBinaryPath(bundledPath);
+    try {
+      await access(unpackedPath, constants.X_OK);
+      return unpackedPath;
+    } catch (error) {
+      if (
+        !(error instanceof Error) ||
+        !('code' in error) ||
+        error.code !== 'ENOENT'
+      )
+        throw error;
+    }
+  }
+
+  const ffmpegDirectory = join(outDir, 'ffmpeg');
+  await helpers.downloadFFmpeg(ffmpegDirectory);
+  return join(
+    ffmpegDirectory,
+    process.platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg',
+  );
+}
 
 /** Fails early with a clear message when a bundled binary cannot start. */
 export async function verifyBinary(
@@ -10,13 +65,18 @@ export async function verifyBinary(
   path: string,
   versionArgument: string,
   signal: AbortSignal,
+  timeout = 15_000,
 ): Promise<void> {
+  signal.throwIfAborted();
+  const cacheKey = `${path}\0${versionArgument}`;
+  if (verifiedBinaries.has(cacheKey)) return;
   try {
     await execFileAsync(path, [versionArgument], {
       windowsHide: true,
-      timeout: 15_000,
+      timeout,
       signal,
     });
+    verifiedBinaries.add(cacheKey);
   } catch (error) {
     signal.throwIfAborted();
     throw new Error(

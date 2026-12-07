@@ -133,7 +133,8 @@ the selected library's `Music` folder. A single persistent toast updates through
 preparation, download percentage, MP3 conversion, metadata reading and artwork
 lookup while processing. It becomes a completion or
 error message when finished; successful messages dismiss after six seconds.
-Progress is not logged to the console.
+If yt-dlp or FFmpeg was not bundled, the app downloads it on first use and
+stores it in the app's user-data folder. Progress is not logged to the console.
 
 After downloading, a single-file import reads the saved file's tags, duration and
 embedded artwork. Newly added songs use the selected catalog title, artist and
