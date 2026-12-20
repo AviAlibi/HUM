@@ -18,9 +18,11 @@
     "test:desktop": "cypress run --component --headless",
     "test:desktop:open": "cypress open --component",
     "test:desktop:native": "npm run build && playwright test",
-    "package": "npm run build && electron-builder --publish never",
-    "package:win": "npm run build && electron-builder --win nsis --publish never",
-    "package:mac": "npm run build && electron-builder --mac dmg --publish never",
+    "worker:build": "python pythonWorker/build.py",
+    "worker:test": "python -m unittest discover -s pythonWorker",
+    "package": "npm run worker:build && npm run build && electron-builder --publish never",
+    "package:win": "npm run worker:build && npm run build && electron-builder --win nsis --publish never",
+    "package:mac": "npm run worker:build && npm run build && electron-builder --mac dmg --publish never",
     "release:win": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/Release-Windows.ps1",
     "bump": "npm version --no-git-tag-version",
     "format": "prettier --write .",
@@ -45,8 +47,9 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^5.0.0",
     "cypress": "15.21.2",
+    "deno": "2.9.9",
     "electron": "^45.6.1",
-    "electron-builder": "27.0.0-alpha.16",
+    "electron-builder": "^27.0.0-alpha.18",
     "electron-vite": "^4.0.0",
     "prettier": "^3.0.0",
     "typescript": "latest",
@@ -104,6 +107,16 @@
       "createDesktopShortcut": true
     },
     "fileOptions": {
+      "extraResources": [
+        {
+          "from": "pythonWorker/dist/hum-music-worker",
+          "to": "pythonWorker"
+        },
+        {
+          "from": "node_modules/@deno",
+          "to": "deno"
+        }
+      ],
       "files": [
         "out/**/*",
         "package.json",

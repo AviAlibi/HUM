@@ -1,4 +1,5 @@
 import { realpath } from 'node:fs/promises';
+import { performance } from 'node:perf_hooks';
 import type { CommandOf, Track } from '@shared/contracts';
 import { errorMessage } from '@shared/utils/error-message';
 import type { Library } from '@main/features/library/library';
@@ -15,6 +16,10 @@ function progressMessage(
   command: DownloadCommand,
   progress: DownloadProgress,
 ): string {
+  if (progress.status === 'preparing')
+    return `Preparing to download ${command.title}...`;
+  if (progress.status === 'searching')
+    return `Searching for ${command.title}...`;
   if (progress.status === 'finished')
     return `Converting ${command.title} to MP3...`;
   const percent =
@@ -136,18 +141,33 @@ export async function downloadAndQueueSong(
     library,
     (progress) => update(progressMessage(command, progress)),
     signal,
+    (level, message) => app.logger.write(level, message),
   );
   update(`Reading song data for ${command.title}...`);
+  const importStarted = performance.now();
   const track = await app.serial(
     () => importAndQueue(app, command, library, savedPath, existing, signal),
     (error) => app.notices.update(noticeId, errorMessage(error), 'error'),
   );
+  app.logger.write(
+    'info',
+    `Download import: ${Math.round(performance.now() - importStarted)} ms`,
+  );
   onQueued();
   update(`Finding artwork for ${track.title}...`);
-  if (
-    app.artworkJobs.needsArtwork(library, track) &&
-    !(await attachArtwork(app, library, track, noticeId, signal))
-  ) {
+  const artworkStarted = performance.now();
+  let artworkFound: boolean;
+  try {
+    artworkFound =
+      !app.artworkJobs.needsArtwork(library, track) ||
+      (await attachArtwork(app, library, track, noticeId, signal));
+  } finally {
+    app.logger.write(
+      'info',
+      `Download artwork: ${Math.round(performance.now() - artworkStarted)} ms`,
+    );
+  }
+  if (!artworkFound) {
     app.notices.update(
       noticeId,
       `Added ${track.title} to the queue. No matching cover found.`,
