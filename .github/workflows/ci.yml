@@ -33,9 +33,14 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r pythonWorker/requirements.txt
       - run: npm ci
       - run: npm run format:check
       - run: npm test
+      - run: npm run worker:test
       - run: npm run test:desktop
       - run: npm audit
       - name: Test Windows release signing with a disposable test identity
@@ -45,6 +50,9 @@ jobs:
         env:
           # Ad-hoc signing only; never supply publisher signing secrets to this workflow.
           CSC_FOR_PULL_REQUEST: 'true'
+      - name: Smoke test packaged Windows worker
+        if: runner.os == 'Windows'
+        run: node pythonWorker/smoke.cjs release/win-unpacked/resources/pythonWorker/hum-music-worker.exe release/win-unpacked/resources/deno/win32-x64/deno.exe
       - name: Verify packaged Windows app
         if: runner.os == 'Windows'
         env:
@@ -61,6 +69,7 @@ jobs:
           app="$mount/HUM.app"
           codesign --verify --deep --strict "$app"
           test "$(lipo -archs "$app/Contents/MacOS/HUM")" = "$(uname -m)"
+          node pythonWorker/smoke.cjs "$app/Contents/Resources/pythonWorker/hum-music-worker" "$app/Contents/Resources/deno/darwin-${{ matrix.arch }}/deno"
           HUM_EXECUTABLE="$app/Contents/MacOS/HUM" npx playwright test --grep "local library, playback|macOS native menu|Quick Add returns" --repeat-each=2
       - uses: actions/upload-artifact@v4
         with:

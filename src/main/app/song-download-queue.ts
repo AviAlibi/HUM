@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { performance } from 'node:perf_hooks';
 import type { CommandOf } from '@shared/contracts';
 import { errorMessage } from '@shared/utils/error-message';
 import type { ControllerContext } from './controller-context';
@@ -19,11 +20,22 @@ export class SongDownloadQueue {
   enqueue(command: CommandOf<'downloadSong'>): Promise<void> {
     const noticeId = randomUUID();
     const signal = this.abort.signal;
+    const enqueued = performance.now();
     this.setActiveDownloads(1);
     return new Promise<void>((resolve, reject) => {
-      const download = this.tail.then(() =>
-        downloadAndQueueSong(this.app, command, noticeId, resolve, signal),
-      );
+      const download = this.tail.then(() => {
+        this.app.logger.write(
+          'info',
+          `Download queue wait: ${Math.round(performance.now() - enqueued)} ms`,
+        );
+        return downloadAndQueueSong(
+          this.app,
+          command,
+          noticeId,
+          resolve,
+          signal,
+        );
+      });
       this.tail = download
         .catch((error: unknown) => {
           if (signal.aborted && error !== signal.reason)

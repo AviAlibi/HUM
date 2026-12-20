@@ -55,9 +55,14 @@ jobs:
         with:
           node-version: 24
           cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r pythonWorker/requirements.txt
       - run: npm ci
       - run: npm run format:check
       - run: npm run test:desktop
+      - run: npm run worker:test
       - run: npm audit
       - run: npm run test:signing
       - name: Build and verify signed release
