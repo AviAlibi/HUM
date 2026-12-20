@@ -1,4 +1,8 @@
 node_modules/
+.venv/
+pythonWorker/build/
+pythonWorker/dist/
+pythonWorker/__pycache__/
 out/
 dist/
 release/

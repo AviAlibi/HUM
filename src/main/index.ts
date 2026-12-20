@@ -1,6 +1,11 @@
 import { app, dialog, globalShortcut } from 'electron';
+import { performance } from 'node:perf_hooks';
 import { Controller } from '@main/app/controller';
 import { ShortcutManager } from '@main/features/shortcuts/shortcut-manager';
+import {
+  prepareMusicWorker,
+  stopMusicWorker,
+} from '@main/features/downloads/music-worker-runtime';
 import { errorMessage } from '@shared/utils/error-message';
 import { installApplicationMenu } from '@main/desktop/application-menu';
 import { createDesktopPorts } from '@main/desktop/create-desktop-ports';
@@ -47,6 +52,19 @@ async function start(): Promise<void> {
   );
   runtime.controller = controller;
   await controller.initialize();
+  const workerStarted = performance.now();
+  void prepareMusicWorker().then(
+    () =>
+      controller.logger.write(
+        'info',
+        `Music worker ready: ${Math.round(performance.now() - workerStarted)} ms`,
+      ),
+    (error: unknown) =>
+      controller.logger.write(
+        'error',
+        `Music worker startup failed: ${errorMessage(error)}`,
+      ),
+  );
   installApplicationMenu();
   secureDefaultSession();
   await handleMediaSchemes();
@@ -68,6 +86,7 @@ function shutDown(controller: Controller): void {
   observe(
     controller
       .shutdown()
+      .then(() => stopMusicWorker())
       .then(() => {
         runtime.quitting = true;
         globalShortcut.unregisterAll();

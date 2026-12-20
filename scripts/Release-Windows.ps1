@@ -98,6 +98,8 @@ try {
     $null = New-Item -ItemType Directory -Path $output
     & npm.cmd test
     if ($LASTEXITCODE -ne 0) { throw 'Unit tests failed.' }
+    & npm.cmd run worker:build
+    if ($LASTEXITCODE -ne 0) { throw 'Music worker build failed.' }
     & npm.cmd run build
     if ($LASTEXITCODE -ne 0) { throw 'Production build failed.' }
     & node (Join-Path $root 'node_modules\electron-builder\cli.js') --config (Join-Path $PSScriptRoot 'windows-release.cjs') --win nsis --x64 --publish never
