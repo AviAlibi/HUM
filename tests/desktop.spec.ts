@@ -1258,6 +1258,7 @@ test.describe('macOS integration', () => {
     const header = await mainWindow.locator('.app-titlebar').boundingBox();
     if (!brand || !header) throw new Error('Title bar is missing.');
     expect(brand.x).toBeGreaterThan(controls.x + 64);
+    expect(header.x + header.width - (brand.x + brand.width)).toBeCloseTo(16);
     expect(header.height).toBeGreaterThan(controls.y + 14);
 
     await nativeWindow.evaluate(
