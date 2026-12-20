@@ -867,7 +867,7 @@ describe('platform title bar', () => {
         expect(bounds.height).to.equal(52);
         if (platform === 'darwin') {
           expect(logo.left - bounds.left).to.be.at.least(88);
-          expect(parseFloat(style.paddingRight)).to.be.lessThan(24);
+          expect(bounds.right - logo.right).to.be.closeTo(16, 1);
         } else {
           expect(logo.left - bounds.left).to.be.lessThan(24);
           expect(parseFloat(style.paddingRight)).to.be.at.least(150);
