@@ -16,6 +16,22 @@ npm.cmd ci
 npm.cmd run dev
 ```
 
+For the persistent song downloader in development and packaged builds, install
+Python 3.13 and its isolated build dependencies, then build the worker:
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r pythonWorker\requirements.txt
+.\.venv\Scripts\python.exe pythonWorker\build.py
+```
+
+On macOS, use `python3.13 -m venv .venv`, followed by
+`.venv/bin/python -m pip install -r pythonWorker/requirements.txt` and
+`.venv/bin/python pythonWorker/build.py`. Packaging commands also build the
+worker and require that environment's Python on `PATH`. The installed app
+contains the worker, Python runtime, yt-dlp and Deno; listeners do not need
+to install them separately.
+
 On first launch, use the suggested `Hum Library` folder in your system Music
 folder or choose another writable **parent directory**. Library folders are
 created only after you make a selection, and existing library selections are
@@ -128,13 +144,19 @@ In both search views, the default **Download & queue** action calls `handleSongS
 in `src/renderer/src/features/online-songs/handle-song-search.ts` with the complete `OnlineSong`. It sends the
 title, artist and album through the validated `downloadSong` command.
 The downloader in `src/main/features/downloads/song-downloader.ts`
-uses yt-dlp to select the first result and extract MP3 audio into
+uses a persistent worker in `pythonWorker` to select the first yt-dlp
+result and extract MP3 audio into
 the selected library's `Music` folder. A single persistent toast updates through
 preparation, download percentage, MP3 conversion, metadata reading and artwork
 lookup while processing. It becomes a completion or
 error message when finished; successful messages dismiss after six seconds.
-If yt-dlp or FFmpeg was not bundled, the app downloads it on first use and
-stores it in the app's user-data folder. Progress is not logged to the console.
+The worker starts in the background when the app opens. If it cannot start,
+the existing yt-dlp downloader is used instead, with the failure recorded in
+the application log. An active worker failure is reported rather than retried,
+to avoid downloading the same file twice. The fallback downloader or FFmpeg
+may download a missing binary into the app's user-data folder. Stage durations
+are recorded in the application log without song titles; progress is not
+logged to the console.
 
 After downloading, a single-file import reads the saved file's tags, duration and
 embedded artwork. Newly added songs use the selected catalog title, artist and
