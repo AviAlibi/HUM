@@ -29,8 +29,8 @@ function progressMessage(
   return `Downloading ${command.title}${percent}...`;
 }
 
-/** Imports the saved file, applies the catalog's song details and queues it. */
-async function importAndQueue(
+/** Imports the saved file and adds it to the requested destination. */
+async function importDownloadedSong(
   app: ControllerContext,
   command: DownloadCommand,
   library: Library,
@@ -41,7 +41,7 @@ async function importAndQueue(
   signal.throwIfAborted();
   if (app.library !== library)
     throw new Error(
-      `${command.title} was saved to the previous library, but the music directory changed before it could be queued.`,
+      `${command.title} was saved to the previous library, but the music directory changed before it could be added.`,
     );
   await library.scan([savedPath], signal, { includeExcluded: true });
   app.refreshLibraryState();
@@ -65,6 +65,26 @@ async function importAndQueue(
       throw new Error('The downloaded song is no longer in the library.');
   }
   signal.throwIfAborted();
+  if (command.playlistId) {
+    const playlist = library.playlists.find(
+      (item) => item.id === command.playlistId,
+    );
+    if (!playlist) {
+      app.publish();
+      throw new Error(
+        `${command.title} was added to the library, but its playlist no longer exists.`,
+      );
+    }
+    await library.savePlaylist({
+      id: playlist.id,
+      name: playlist.name,
+      description: playlist.description,
+      tracks: [...playlist.tracks, imported.relativePath],
+    });
+    app.refreshLibraryState();
+    app.publish();
+    return imported;
+  }
   if (!app.queue.current && app.queue.upcoming.length === 0) {
     app.queue.playNow(imported.id);
     await app.playback.loadCurrent(true);
@@ -83,6 +103,7 @@ async function attachArtwork(
   track: Track,
   noticeId: string,
   signal: AbortSignal,
+  destination: 'playlist' | 'queue',
 ): Promise<boolean> {
   try {
     const image = await app.artworkJobs.findArtwork(track, signal);
@@ -112,16 +133,16 @@ async function attachArtwork(
   } catch (error) {
     signal.throwIfAborted();
     throw new Error(
-      `Added ${track.title} to the queue, but artwork lookup failed: ${errorMessage(error)}`,
+      `Added ${track.title} to the ${destination}, but artwork lookup failed: ${errorMessage(error)}`,
       { cause: error },
     );
   }
 }
 
 /**
- * Downloads an online song, imports it, adds it to the end of the queue and
+ * Downloads an online song, imports it, adds it to a playlist or queue and
  * then fetches artwork, reporting each step in one updating notice.
- * `onQueued` fires as soon as the song is playable from the queue.
+ * `onQueued` fires as soon as the song has reached its destination.
  */
 export async function downloadAndQueueSong(
   app: ControllerContext,
@@ -133,6 +154,7 @@ export async function downloadAndQueueSong(
   signal.throwIfAborted();
   const update = (message: string) =>
     app.notices.update(noticeId, message, 'info', true);
+  const destination = command.playlistId ? 'playlist' : 'queue';
   update(`Preparing to download ${command.title}...`);
   const library = app.requireLibrary();
   const existing = new Set(library.tracks.map((track) => track.id));
@@ -146,7 +168,8 @@ export async function downloadAndQueueSong(
   update(`Reading song data for ${command.title}...`);
   const importStarted = performance.now();
   const track = await app.serial(
-    () => importAndQueue(app, command, library, savedPath, existing, signal),
+    () =>
+      importDownloadedSong(app, command, library, savedPath, existing, signal),
     (error) => app.notices.update(noticeId, errorMessage(error), 'error'),
   );
   app.logger.write(
@@ -160,7 +183,7 @@ export async function downloadAndQueueSong(
   try {
     artworkFound =
       !app.artworkJobs.needsArtwork(library, track) ||
-      (await attachArtwork(app, library, track, noticeId, signal));
+      (await attachArtwork(app, library, track, noticeId, signal, destination));
   } finally {
     app.logger.write(
       'info',
@@ -170,13 +193,13 @@ export async function downloadAndQueueSong(
   if (!artworkFound) {
     app.notices.update(
       noticeId,
-      `Added ${track.title} to the queue. No matching cover found.`,
+      `Added ${track.title} to the ${destination}. No matching cover found.`,
       'error',
     );
     return;
   }
   app.notices.update(
     noticeId,
-    `Added ${track.title} to the queue. Song data and artwork are ready.`,
+    `Added ${track.title} to the ${destination}. Song data and artwork are ready.`,
   );
 }

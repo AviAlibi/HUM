@@ -177,6 +177,131 @@ describe('player commands and audio coordination', { timeout: 15_000 }, () => {
     expect(instructions).toHaveLength(instructionCount);
   });
 
+  it('downloads into a playlist without starting playback or changing the queue', async () => {
+    vi.spyOn(controller.artworkJobs, 'needsArtwork').mockReturnValue(false);
+    await controller.dispatch({
+      type: 'savePlaylist',
+      name: 'Focus',
+      description: '',
+      tracks: [],
+    });
+    const playlist = controller.state.playlists[0]!;
+    const firstPath = join(root, 'Music', 'Online first.wav');
+    const secondPath = join(root, 'Music', 'Online second.wav');
+    await writeFile(firstPath, silentWave());
+    await writeFile(secondPath, silentWave());
+    vi.mocked(downloadSong)
+      .mockResolvedValueOnce(firstPath)
+      .mockResolvedValueOnce(secondPath);
+    await controller.dispatch({
+      type: 'downloadSong',
+      title: 'Online first',
+      artist: 'Artist',
+      playlistId: playlist.id,
+    });
+    expect(controller.queue.current).toBeNull();
+    expect(controller.queue.upcoming).toHaveLength(0);
+    expect(controller.state.playlists[0]!.tracks).toEqual(['Online first.wav']);
+    await controller.dispatch({ type: 'playNow', trackId: trackId(0) });
+    await controller.dispatch({ type: 'append', trackId: trackId(1) });
+    const current = controller.queue.current;
+    const upcoming = [...controller.queue.upcoming];
+    const instructionCount = instructions.length;
+    await controller.dispatch({
+      type: 'downloadSong',
+      title: 'Online second',
+      artist: 'Artist',
+      playlistId: playlist.id,
+    });
+    expect(controller.queue.current).toEqual(current);
+    expect(controller.queue.upcoming).toEqual(upcoming);
+    expect(instructions).toHaveLength(instructionCount);
+    expect(controller.state.playlists[0]!.tracks).toEqual([
+      'Online first.wav',
+      'Online second.wav',
+    ]);
+  });
+
+  it('keeps a downloaded song in the library if its destination playlist is deleted', async () => {
+    await controller.dispatch({
+      type: 'savePlaylist',
+      name: 'Focus',
+      description: '',
+      tracks: [],
+    });
+    const playlist = controller.state.playlists[0]!;
+    const savedPath = join(root, 'Music', 'Online song.wav');
+    await writeFile(savedPath, silentWave());
+    let finishDownload: ((path: string) => void) | undefined;
+    vi.mocked(downloadSong).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishDownload = resolve;
+        }),
+    );
+    const download = controller.dispatch({
+      type: 'downloadSong',
+      title: 'Online song',
+      artist: 'Artist',
+      playlistId: playlist.id,
+    });
+    await vi.waitFor(() => expect(finishDownload).toBeDefined());
+    await controller.dispatch({
+      type: 'deletePlaylist',
+      playlistId: playlist.id,
+    });
+    finishDownload!(savedPath);
+    await expect(download).rejects.toThrow(
+      'was added to the library, but its playlist no longer exists',
+    );
+    expect(
+      controller.state.tracks.some((track) => track.title === 'Online song'),
+    ).toBe(true);
+    expect(controller.queue.current).toBeNull();
+    expect(controller.queue.upcoming).toHaveLength(0);
+  });
+
+  it('preserves songs appended while editing and rejects conflicting changes', async () => {
+    const [first, second] = controller.state.tracks;
+    if (!first || !second) throw new Error('Test tracks are missing.');
+    await controller.dispatch({
+      type: 'savePlaylist',
+      name: 'Focus',
+      description: '',
+      tracks: [first.relativePath],
+    });
+    const playlist = controller.state.playlists[0]!;
+    await controller.dispatch({
+      type: 'addTrackToPlaylist',
+      playlistId: playlist.id,
+      trackId: second.id,
+    });
+    await controller.dispatch({
+      type: 'savePlaylist',
+      id: playlist.id,
+      name: 'Focus',
+      description: '',
+      tracks: [],
+      baseTracks: [first.relativePath],
+    });
+    expect(controller.state.playlists[0]!.tracks).toEqual([
+      second.relativePath,
+    ]);
+    await expect(
+      controller.dispatch({
+        type: 'savePlaylist',
+        id: playlist.id,
+        name: 'Focus',
+        description: '',
+        tracks: [],
+        baseTracks: [first.relativePath],
+      }),
+    ).rejects.toThrow('changed while you were editing');
+    expect(controller.state.playlists[0]!.tracks).toEqual([
+      second.relativePath,
+    ]);
+  });
+
   it('re-imports and plays a downloaded file that was previously removed from the library', async () => {
     vi.spyOn(controller.artworkJobs, 'needsArtwork').mockReturnValue(false);
     const removed = controller.state.tracks[0]!;

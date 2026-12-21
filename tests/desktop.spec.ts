@@ -532,6 +532,28 @@ test('widget header adds songs and collapse shrinks the native window', async ({
   });
 });
 
+test('creates a playlist from a song and persists it', async () => {
+  await selectLibrary();
+  await songAction('Alpha', 'Add to playlist');
+  const selector = mainWindow.getByRole('dialog', {
+    name: 'Add Alpha to playlist',
+  });
+  await selector.getByRole('button', { name: 'New playlist' }).click();
+  await selector
+    .getByRole('textbox', { name: 'Playlist name' })
+    .fill('Favorites');
+  await selector.getByRole('button', { name: 'Create playlist' }).click();
+  await expect(selector).toHaveCount(0);
+  expect(storedPlaylist()).toMatchObject({
+    name: 'Favorites',
+    tracks: ['Alpha.wav'],
+  });
+  await mainWindow.getByRole('button', { name: /^Playlists/ }).click();
+  await expect(
+    mainWindow.getByRole('button', { name: 'Play Favorites' }),
+  ).toBeEnabled();
+});
+
 test('creates and edits SQLite playlists, copies artwork, queues its songs and deletes only the playlist', async ({}, testInfo) => {
   await selectLibrary();
   await songAction('Charlie', 'Add to queue');
@@ -543,6 +565,9 @@ test('creates and edits SQLite playlists, copies artwork, queues its songs and d
   await mainWindow
     .getByRole('textbox', { name: 'Description' })
     .fill('Music for building things');
+  await mainWindow
+    .getByRole('button', { name: 'Add songs', exact: true })
+    .click();
   const search = mainWindow.getByRole('dialog').getByRole('textbox', {
     name: 'Search songs',
   });
@@ -555,6 +580,10 @@ test('creates and edits SQLite playlists, copies artwork, queues its songs and d
   await mainWindow
     .getByRole('button', { name: 'Add Bravo to playlist' })
     .click();
+  const titleBar = await mainWindow.locator('.app-titlebar').boundingBox();
+  const createDialog = await mainWindow.getByRole('dialog').boundingBox();
+  if (!titleBar || !createDialog) throw new Error('Window layout is missing.');
+  expect(createDialog.y).toBeGreaterThanOrEqual(titleBar.y + titleBar.height);
   await mainWindow.screenshot({
     path: testInfo.outputPath('hum-playlist-dialog.png'),
   });
@@ -583,10 +612,22 @@ test('creates and edits SQLite playlists, copies artwork, queues its songs and d
     .toMatchObject({ tracks: ['Alpha.wav', 'Bravo.wav', 'Charlie.wav'] });
   await mainWindow.getByRole('button', { name: /^Playlists/ }).click();
   await mainWindow.getByRole('button', { name: 'Focus', exact: true }).click();
+  const editor = mainWindow.getByRole('dialog', { name: 'Playlist details' });
+  const created = await mainWindow.evaluate(
+    (date) =>
+      new Intl.DateTimeFormat(undefined, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }).format(new Date(date)),
+    first.createdAt,
+  );
+  await expect(editor.getByText(`Created ${created} · 3 songs`)).toBeVisible();
+  await editor.screenshot({
+    path: testInfo.outputPath('hum-playlist-details.png'),
+  });
   await mainWindow
     .getByRole('button', { name: 'Edit Focus', exact: true })
     .click();
-  const editor = mainWindow.getByRole('dialog', { name: 'Edit playlist' });
   await editor.click({ position: { x: 5, y: 5 } });
   await expect(editor).toBeVisible();
   const bounds = await editor.boundingBox();
@@ -608,7 +649,7 @@ test('creates and edits SQLite playlists, copies artwork, queues its songs and d
     .fill('Deep focus');
   await mainWindow.getByRole('button', { name: 'Save playlist' }).click();
   await expect(
-    mainWindow.getByRole('heading', { name: 'Deep focus', exact: true }),
+    editor.getByRole('heading', { name: 'Deep focus', exact: true }),
   ).toBeVisible();
   const cover = join(temporary, 'cover.png');
   await writeFile(
@@ -624,9 +665,6 @@ test('creates and edits SQLite playlists, copies artwork, queues its songs and d
       filePaths: [path],
     });
   }, cover);
-  await mainWindow
-    .getByRole('button', { name: 'Deep focus', exact: true })
-    .click();
   await mainWindow
     .getByRole('button', { name: 'Edit Deep focus', exact: true })
     .click();
@@ -673,6 +711,57 @@ test('creates and edits SQLite playlists, copies artwork, queues its songs and d
       name.endsWith('.json'),
     ),
   ).toHaveLength(0);
+});
+
+test('previews and saves playlist reordering with a real drag', async ({}, testInfo) => {
+  await selectLibrary();
+  await mainWindow.getByRole('button', { name: /^Playlists/ }).click();
+  await mainWindow.getByRole('button', { name: 'New playlist' }).click();
+  await mainWindow
+    .getByRole('textbox', { name: 'Name', exact: true })
+    .fill('Drag test');
+  await mainWindow
+    .getByRole('button', { name: 'Add songs', exact: true })
+    .click();
+  await mainWindow
+    .getByRole('button', { name: 'Add Alpha to playlist' })
+    .click();
+  await mainWindow
+    .getByRole('button', { name: 'Add Bravo to playlist' })
+    .click();
+  await mainWindow.getByRole('button', { name: 'Save playlist' }).click();
+  await mainWindow
+    .getByRole('button', { name: 'Drag test', exact: true })
+    .click();
+  await mainWindow.getByRole('button', { name: 'Edit Drag test' }).click();
+  const source = mainWindow.getByLabel('Reorder Alpha');
+  const destination = mainWindow.getByLabel('Reorder Bravo');
+  const from = await source.boundingBox();
+  const to = await destination.boundingBox();
+  if (!from || !to) throw new Error('Playlist songs are not visible.');
+  await mainWindow.mouse.move(from.x + 20, from.y + from.height / 2);
+  await mainWindow.mouse.down();
+  await mainWindow.mouse.move(to.x + 20, to.y + to.height - 2, { steps: 8 });
+  const placeholder = mainWindow.locator('.playlist-drop-placeholder');
+  await expect(placeholder).toBeVisible();
+  await mainWindow.mouse.move(to.x + 22, to.y + to.height - 2);
+  await expect
+    .poll(async () => {
+      const gap = await placeholder.boundingBox();
+      const row = await destination.boundingBox();
+      return gap && row && Math.abs(gap.y - (row.y + row.height)) < 2;
+    })
+    .toBe(true);
+  await mainWindow.screenshot({
+    path: testInfo.outputPath('playlist-drag-placeholder.png'),
+  });
+  await mainWindow.mouse.up();
+  await expect(mainWindow.locator('.playlist-edit-song').first()).toContainText(
+    'Bravo',
+  );
+  await expect(placeholder).toHaveCount(0);
+  await mainWindow.getByRole('button', { name: 'Save playlist' }).click();
+  expect(storedPlaylist().tracks).toEqual(['Bravo.wav', 'Alpha.wav']);
 });
 
 test('persists rebindable shortcuts and places quick search on the pointer display', async () => {

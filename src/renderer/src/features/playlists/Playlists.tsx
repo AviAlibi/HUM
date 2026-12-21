@@ -1,4 +1,4 @@
-import { ListMusic, Plus } from 'lucide-react';
+import { ListMusic, Play, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { EmptyState } from '@renderer/shared/components/EmptyState';
 import { Modal } from '@renderer/shared/components/Modal';
@@ -6,14 +6,15 @@ import { usePlayer } from '@renderer/shared/hooks/usePlayer';
 import type { Playlist } from '@shared/contracts';
 import { PlaylistArtwork } from './PlaylistArtwork';
 import { PlaylistDetails } from './PlaylistDetails';
-import { PlaylistEditor } from './PlaylistEditor';
 
 export function Playlists() {
   const { state, run } = usePlayer();
-  const [editing, setEditing] = useState<Playlist | 'new' | null>(null);
-  const [viewing, setViewing] = useState<Playlist | null>(null);
+  const [viewing, setViewing] = useState<Playlist | 'new' | null>(null);
   const [deleting, setDeleting] = useState<Playlist | null>(null);
   if (!state) return null;
+  const availablePaths = new Set(
+    state.tracks.map((track) => track.relativePath),
+  );
   return (
     <section>
       <div className="page-heading">
@@ -23,7 +24,7 @@ export function Playlists() {
         <button
           className="button primary"
           disabled={!state.settings.libraryRoot}
-          onClick={() => setEditing('new')}
+          onClick={() => setViewing('new')}
         >
           <Plus size={16} /> New playlist
         </button>
@@ -34,6 +35,13 @@ export function Playlists() {
           icon={<ListMusic size={32} />}
         >
           <p>Create a playlist and make it your own.</p>
+          <button
+            className="button primary"
+            disabled={!state.settings.libraryRoot}
+            onClick={() => setViewing('new')}
+          >
+            <Plus size={16} /> Create playlist
+          </button>
         </EmptyState>
       )}
       <div className="playlist-grid">
@@ -55,44 +63,55 @@ export function Playlists() {
             <div className="section-heading">
               <span className="muted">{playlist.tracks.length} songs</span>
             </div>
-            <button
-              type="button"
-              className="button secondary playlist-queue"
-              aria-label={`Add ${playlist.name} to queue`}
-              disabled={!playlist.tracks.length}
-              onClick={() =>
-                void run({ type: 'appendPlaylist', playlistId: playlist.id })
-              }
-            >
-              <Plus size={14} /> Add to queue
-            </button>
+            <div className="playlist-card-actions">
+              <button
+                type="button"
+                className="button primary"
+                aria-label={`Play ${playlist.name}`}
+                title="Play now, replacing Up next"
+                disabled={
+                  !playlist.tracks.some((path) => availablePaths.has(path))
+                }
+                onClick={() =>
+                  void run({ type: 'playPlaylist', playlistId: playlist.id })
+                }
+              >
+                <Play size={14} /> Play
+              </button>
+              <button
+                type="button"
+                className="button secondary"
+                aria-label={`Add ${playlist.name} to queue`}
+                disabled={!playlist.tracks.length}
+                onClick={() =>
+                  void run({ type: 'appendPlaylist', playlistId: playlist.id })
+                }
+              >
+                <Plus size={14} /> Queue
+              </button>
+            </div>
           </article>
         ))}
       </div>
       {viewing && (
         <PlaylistDetails
-          playlist={
-            state.playlists.find((playlist) => playlist.id === viewing.id) ??
-            viewing
-          }
+          {...(viewing === 'new'
+            ? {}
+            : {
+                playlist:
+                  state.playlists.find(
+                    (playlist) => playlist.id === viewing.id,
+                  ) ?? viewing,
+              })}
           onClose={() => setViewing(null)}
-          onEdit={() => {
-            setEditing(
-              state.playlists.find((playlist) => playlist.id === viewing.id) ??
-                viewing,
-            );
-            setViewing(null);
-          }}
-          onDelete={() => {
-            setDeleting(viewing);
-            setViewing(null);
-          }}
-        />
-      )}
-      {editing && (
-        <PlaylistEditor
-          {...(editing === 'new' ? {} : { playlist: editing })}
-          onClose={() => setEditing(null)}
+          {...(viewing === 'new'
+            ? {}
+            : {
+                onDelete: () => {
+                  setDeleting(viewing);
+                  setViewing(null);
+                },
+              })}
         />
       )}
       {deleting && (

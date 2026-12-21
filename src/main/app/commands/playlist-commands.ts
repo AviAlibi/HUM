@@ -18,7 +18,20 @@ function trackIdsByPath(tracks: { relativePath: string; id: string }[]) {
 export const playlistCommands: CommandHandlers<PlaylistCommand> = {
   async savePlaylist(app, command) {
     const library = app.requireLibrary();
-    await library.savePlaylist(command);
+    let tracks = command.tracks;
+    if (command.baseTracks) {
+      if (!command.id) throw new Error('Cannot merge an unsaved playlist.');
+      const current = app.playlist(command.id);
+      if (
+        command.baseTracks.length > current.tracks.length ||
+        command.baseTracks.some((path, index) => current.tracks[index] !== path)
+      )
+        throw new Error(
+          'This playlist changed while you were editing it. Reopen it and try again.',
+        );
+      tracks = [...tracks, ...current.tracks.slice(command.baseTracks.length)];
+    }
+    await library.savePlaylist({ ...command, tracks });
     app.state.playlists = library.playlists;
     app.state.images = app.database.images(library.libraryId);
     return 'done';

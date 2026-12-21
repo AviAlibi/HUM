@@ -69,7 +69,8 @@ especially AAC/M4A variations.
   Keyboard users can focus a row and press Shift+F10 or the context-menu key.
 - Play/pause, seek, volume and skip.
 - Persistent queue with optional looping, removal and reordering.
-- Create, edit and delete playlists; choose artwork and queue an entire playlist.
+- Create, edit and delete playlists; choose artwork and play or queue an entire playlist
+  from its card. A song's **Add to playlist** menu can also create a playlist with that song.
   Open a playlist card for its artwork, name and description, then Edit or Delete.
   Its song list is playable without entering the editor. Click a song to start
   there, or use Play/Pause, Shuffle and Loop. Starting playlist playback replaces
@@ -79,8 +80,12 @@ especially AAC/M4A variations.
   and each new loop without interrupting the current song. Missing songs are
   shown as unavailable and skipped with a notice. Playlist playback and its
   loop/shuffle settings restore paused after restart.
-  The larger editor keeps selected songs on the left: drag their handles to
-  reorder, or focus a handle and use Up/Down. Changes are saved with Save playlist.
+  Edit in the playlist view, then choose **Add songs** to browse the library or
+  search locally and online. Online songs download into the saved playlist
+  immediately without changing Up next, even if other edits are cancelled. Save a
+  new playlist before downloading online songs. Reorder by dragging a song row
+  or focusing it and using Up/Down. Song actions can also add a song to Up next
+  or remove it from the playlist. Other edits are saved with Save playlist.
 - Movable, always-on-top widget with expandable queue controls.
 - Smooth native expand/collapse, respecting the system's reduced-motion setting.
 - An **Up next** flash during the last 12 seconds of playback.

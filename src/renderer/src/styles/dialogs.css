@@ -8,8 +8,19 @@
   border-radius: 12px;
   padding: 23px;
 }
+.app-shell .modal {
+  top: var(--app-titlebar-height);
+  max-height: min(90vh, calc(100vh - var(--app-titlebar-height) - 16px));
+}
 .modal::backdrop {
   background: var(--backdrop);
+}
+.app-shell .modal::backdrop {
+  background: linear-gradient(
+    to bottom,
+    transparent var(--app-titlebar-height),
+    var(--backdrop) var(--app-titlebar-height)
+  );
 }
 .modal > p {
   font-size: 12px;

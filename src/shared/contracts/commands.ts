@@ -10,6 +10,7 @@ export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('importMusic') }),
   trackDetailsSchema.extend({
     type: z.literal('downloadSong'),
+    playlistId: z.uuid().optional(),
   }),
   trackDetailsSchema.extend({
     type: z.literal('updateTrackDetails'),
@@ -52,6 +53,7 @@ export const commandSchema = z.discriminatedUnion('type', [
     name: z.string().trim().min(1).max(100),
     description: z.string().max(2000),
     tracks: z.array(z.string()),
+    baseTracks: z.array(z.string()).optional(),
   }),
   z.object({ type: z.literal('choosePlaylistImage'), playlistId: z.uuid() }),
   z.object({ type: z.literal('deletePlaylist'), playlistId: z.uuid() }),

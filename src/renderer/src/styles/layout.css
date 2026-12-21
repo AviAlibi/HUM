@@ -1,7 +1,8 @@
 .app-shell {
+  --app-titlebar-height: 52px;
   display: grid;
   grid-template-columns: 196px minmax(0, 1fr) 290px;
-  grid-template-rows: 52px minmax(0, 1fr) 78px;
+  grid-template-rows: var(--app-titlebar-height) minmax(0, 1fr) 78px;
   height: 100vh;
 }
 .sidebar {
@@ -15,7 +16,7 @@
   grid-column: 1 / -1;
   display: flex;
   align-items: center;
-  height: 52px;
+  height: var(--app-titlebar-height);
   padding: 0 160px 0 16px;
   background: var(--surface);
   border-bottom: 1px solid var(--border);

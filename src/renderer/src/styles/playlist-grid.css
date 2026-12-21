@@ -55,17 +55,16 @@
   overflow: hidden;
   margin: 6px 0 14px;
 }
-.playlist-queue {
-  position: absolute;
-  right: 13px;
-  bottom: 13px;
+.playlist-card-actions {
+  position: relative;
   z-index: 1;
-  padding: 7px 11px;
-  opacity: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
 }
-.playlist-card:hover .playlist-queue,
-.playlist-queue:focus-visible {
-  opacity: 1;
+.playlist-card-actions .button {
+  padding: 7px 11px;
 }
 .playlist-card .section-heading {
   font-size: 10px;

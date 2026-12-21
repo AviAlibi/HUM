@@ -16,7 +16,7 @@ export class SongDownloadQueue {
 
   constructor(private app: ControllerContext) {}
 
-  /** Resolves once the song is queued for playback; artwork may still be loading. */
+  /** Resolves once the song reaches its playlist or queue; artwork may still be loading. */
   enqueue(command: CommandOf<'downloadSong'>): Promise<void> {
     const noticeId = randomUUID();
     const signal = this.abort.signal;
