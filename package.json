@@ -1,6 +1,6 @@
 {
   "name": "hum-music-player",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "description": "hum - User First, always.",
   "main": "./out/main/index.js",
   "author": "AviAlibi",
