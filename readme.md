@@ -28,7 +28,17 @@ py -3.13 -m venv .venv
 On macOS, use `python3.13 -m venv .venv`, followed by
 `.venv/bin/python -m pip install -r pythonWorker/requirements.txt` and
 `.venv/bin/python pythonWorker/build.py`. Packaging commands also build the
-worker and require that environment's Python on `PATH`. The installed app
+worker and require that environment's Python on `PATH`. Before running packaging
+commands, activate it in the same terminal:
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+In Command Prompt, use `.venv\Scripts\activate.bat`; on macOS, use
+`source .venv/bin/activate`. The Windows release command automatically uses
+`.venv\Scripts\python.exe` if present; otherwise it uses Python on `PATH`.
+Install the requirements in whichever environment is used. The installed app
 contains the worker, Python runtime, yt-dlp and Deno; listeners do not need
 to install them separately.
 
@@ -375,6 +385,9 @@ any recipient trust decision needs an independently verified thumbprint.
 
 #### Build a release
 
+Set up the Python environment as described under **Run locally** before
+running these commands. The Windows release command selects `.venv` automatically.
+
 ```powershell
 npm.cmd ci
 npm.cmd run format:check
@@ -400,9 +413,10 @@ version-bump commit. The release script runs the unit tests and production build
 
 Output defaults to `release\windows-v<version>`: the signed installer, its
 post-signing blockmap, a **public-only** certificate, `SHA256SUMS.txt`, and the
-unpacked signed app. Existing output directories are rejected, not cleaned or
-overwritten. Failed builds leave their partial directory for inspection; choose
-a new directory for the next attempt.
+unpacked signed app. **A new release for the same version deletes and replaces
+the default output folder**, including any files in it. Failed builds leave
+their partial folder until the next attempt. Explicitly selected output
+directories must not already exist.
 
 Inspect the installer and `SHA256SUMS.txt` before distributing the release
 files. The checksum manifest covers the installer, blockmap and public

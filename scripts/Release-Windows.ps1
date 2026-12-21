@@ -27,9 +27,12 @@ $thumbprint = ($CertificateThumbprint -replace '\s', '').ToUpperInvariant()
 if ($thumbprint -notmatch '^[0-9A-F]{40}$') {
     throw 'No valid signing thumbprint is configured. Run the one-time certificate setup in readme.md.'
 }
-if (-not $OutputDirectory) { $OutputDirectory = Join-Path $root "release\windows-v$version" }
+$defaultOutput = -not $OutputDirectory
+if ($defaultOutput) { $OutputDirectory = Join-Path $root "release\windows-v$version" }
 $output = [IO.Path]::GetFullPath($OutputDirectory)
-if (Test-Path -LiteralPath $output) { throw 'Release output already exists. Choose a new version or a new output directory; nothing was overwritten.' }
+if (-not $defaultOutput -and (Test-Path -LiteralPath $output)) {
+    throw 'Release output already exists. Choose a new output directory; nothing was overwritten.'
+}
 
 $temporary = $null
 $removeMy = $false
@@ -95,10 +98,30 @@ try {
     $env:CODE_SIGNING_THUMBPRINT = $thumbprint
     $env:HUM_RELEASE_OUTPUT = $output
     $certificate = & (Join-Path $PSScriptRoot 'Sign-Windows.ps1') -Action Certificate -CertificateThumbprint $thumbprint
+    if ($defaultOutput -and (Test-Path -LiteralPath $output)) {
+        $existingOutput = Get-Item -LiteralPath $output -Force
+        $releaseDirectory = Get-Item -LiteralPath (Split-Path $output -Parent) -Force
+        if (-not $existingOutput.PSIsContainer -or
+            ($existingOutput.Attributes -band [IO.FileAttributes]::ReparsePoint) -or
+            ($releaseDirectory.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+            throw 'Cannot replace the default release output because it or its parent is not a regular directory.'
+        }
+        Write-Output "Replacing existing release output: $output"
+        Remove-Item -LiteralPath $output -Recurse -Force
+    }
     $null = New-Item -ItemType Directory -Path $output
     & npm.cmd test
     if ($LASTEXITCODE -ne 0) { throw 'Unit tests failed.' }
-    & npm.cmd run worker:build
+    $workerPython = Join-Path $root '.venv\Scripts\python.exe'
+    $oldPath = $env:PATH
+    try {
+        if (Test-Path -LiteralPath $workerPython -PathType Leaf) {
+            $env:PATH = "$(Split-Path $workerPython -Parent);$oldPath"
+        }
+        & npm.cmd run worker:build
+    } finally {
+        $env:PATH = $oldPath
+    }
     if ($LASTEXITCODE -ne 0) { throw 'Music worker build failed.' }
     & npm.cmd run build
     if ($LASTEXITCODE -ne 0) { throw 'Production build failed.' }

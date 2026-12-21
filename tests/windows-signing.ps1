@@ -8,6 +8,7 @@ if ($Package -and $env:RUNNER_ENVIRONMENT -ne 'github-hosted') {
     throw 'Full import/packaging tests run only on disposable GitHub-hosted Windows runners.'
 }
 $root = Split-Path $PSScriptRoot -Parent
+& (Join-Path $PSScriptRoot 'windows-release-python.ps1')
 $sign = Join-Path $root 'scripts\Sign-Windows.ps1'
 $release = Join-Path $root 'scripts\Release-Windows.ps1'
 $temporary = Join-Path ([IO.Path]::GetTempPath()) ("hum-signing-test-" + [guid]::NewGuid().ToString('N'))
